@@ -1,0 +1,75 @@
+"""Builds the Blood fixtures once per test process and runs stopframe on them."""
+
+import atexit
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FIXTURES = os.path.join(ROOT, "tests", "fixtures")
+STOPFRAME = [sys.executable, os.path.join(ROOT, "bin", "stopframe")]
+BLOOD = os.environ.get("BLOOD") or shutil.which("blood")
+
+_build_dir = None
+
+
+def _build(name):
+    # A store per fixture, so the builds can run side by side.
+    done = subprocess.run(
+        [BLOOD, "--db", os.path.join(_build_dir, name + ".store"), "build", name + ".main",
+         "--dev", "--symbols", "-o", os.path.join(_build_dir, name)],
+        cwd=FIXTURES, capture_output=True, text=True)
+    if done.returncode:
+        raise RuntimeError("building %s failed:\n%s%s" % (name, done.stdout, done.stderr))
+
+
+def binary(name):
+    global _build_dir
+    if _build_dir is None:
+        if BLOOD is None:
+            raise RuntimeError("blood not found: put it on PATH or set BLOOD")
+        _build_dir = tempfile.mkdtemp(prefix="stopframe-tests-")
+        atexit.register(shutil.rmtree, _build_dir, ignore_errors=True)
+        names = [f[:-6] for f in os.listdir(FIXTURES) if f.endswith(".blood") and f != "package.blood"]
+        with ThreadPoolExecutor(4) as pool:
+            list(pool.map(_build, names))
+    return os.path.join(_build_dir, name)
+
+
+def scratch(name):
+    """A path for a derived binary next to the built fixtures."""
+    binary(name)
+    return os.path.join(_build_dir, name + ".derived")
+
+
+def line(fixture, text):
+    """Number of the only line containing text."""
+    with open(os.path.join(FIXTURES, fixture + ".blood")) as f:
+        found = [i for i, content in enumerate(f, 1) if text in content]
+    if len(found) != 1:
+        raise AssertionError("%r is on lines %s of %s" % (text, found, fixture))
+    return found[0]
+
+
+def cli(*args, **kwargs):
+    return subprocess.run(STOPFRAME + list(args), capture_output=True, text=True, timeout=60, **kwargs)
+
+
+def report(path, *options, args=()):
+    done = cli("run", path, "--json", *options, "--", *args)
+    if done.returncode:
+        raise AssertionError("stopframe exited %d: %s" % (done.returncode, done.stderr))
+    return json.loads(done.stdout)
+
+
+def stop_at(fixture, text, *options):
+    where = "%s.blood:%d" % (fixture, line(fixture, text))
+    return report(binary(fixture), "--break", where, *options)
+
+
+def values(result, frame=0):
+    return {v["name"]: v["value"] for v in result["frames"][frame]["locals"]}

@@ -1,0 +1,26 @@
+/// Moves owners away and stops while the old names are still in scope.
+namespace moves
+
+pub struct Tag { id: u64, name: str, seen: Vec<u64> }
+
+pub fn eat_str(move s: str) -> u64 { s.len() }
+pub fn eat_tag(move t: Tag) -> u64 { t.id + t.seen.len() + t.name.len() }
+
+pub fn work(n: u64) -> u64 {
+    let short = "s$n"
+    let long = "a string that is too long to be stored inline $n"
+    let lit = "literal"
+    let tag = Tag { id: 41, name: "tag$n", seen: [n] }
+    let tag2 = Tag { id: 42, name: "tag$n", seen: [n] }
+    let a = eat_str(move short)
+    let b = eat_str(move long)
+    let c = eat_str(move lit)
+    let d = eat_tag(move tag)
+    let other = move tag2
+    let e = a + b + c + d
+    e + other.id
+}
+
+pub fn main() -> u8 {
+    if work(5) > 0 { 0 } else { 1 }
+}

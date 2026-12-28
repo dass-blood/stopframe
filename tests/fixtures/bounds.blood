@@ -1,0 +1,15 @@
+/// Reads past the end of a slice.
+namespace bounds
+
+pub fn pick(xs: [u64], at: u64) -> u64 {
+    let scale: u64 = 2
+    let got = xs[at]
+    got * scale
+}
+
+pub fn main() -> u8 {
+    let nums: Vec<u64> = [10, 20, 30]
+    let label = "bounds check"
+    let r = pick(nums, 7)
+    if r > label.len() { 0 } else { 1 }
+}

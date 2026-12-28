@@ -1,0 +1,43 @@
+/// Holds one of each shape stopframe claims to decode, and some it does not.
+namespace values
+
+pub struct Point { x: i64, y: i64 }
+
+pub struct Order { id: u64, sku: str, at: Point, paid: bool }
+
+pub enum Status { Open, Paid { at: u64 } }
+
+pub fn sum(xs: [u64]) -> u64 {
+    let acc: u64 = 0
+    for x in xs { acc += x }
+    acc
+}
+
+pub fn inspect(n: u64, seed: str) -> u64 {
+    let small = "hello"
+    let edge = "12345678901234567890123"
+    let long = "$seed-this string is long enough to live on the heap"
+    let count: i32 = -42
+    let big: u64 = 18_000_000_000_000_000_000
+    let ratio: f64 = 2.5
+    let ok = true
+    let p = Point { x: -3, y: 4 }
+    let order = Order { id: n, sku: "ABC-1", at: Point { x: 1, y: 2 }, paid: true }
+    let nums: Vec<u64> = [10, 20, 30]
+    let words: Vec<str> = ["one", "a rather longer word that will not fit inline"]
+    let maybe: Option<u64> = .Some(7)
+    let status: Status = .Paid(99)
+    let t = sum(nums)
+    let used = small.len() + edge.len() + long.len() + words.len() + t
+    if ok && ratio > 1.0 && count < 0 && p.x < p.y && order.paid && big > 1 {
+        let extra = match maybe { .Some(v) => v, .None => 0 }
+        let more = match status { .Open => 0, .Paid(at) => at }
+        return used + extra + more + order.id
+    }
+    used
+}
+
+pub fn main() -> u8 {
+    let r = inspect(5, "seed")
+    if r > 0 { 0 } else { 1 }
+}

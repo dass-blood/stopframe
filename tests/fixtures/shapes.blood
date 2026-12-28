@@ -1,0 +1,46 @@
+/// Types beyond the basics: views, tuples, arrays, boxes, maps and enums inside records.
+namespace shapes
+
+pub struct Pair { a: u32, b: f32 }
+
+pub enum Mode { Fast, Slow }
+
+pub struct Job { name: str, mode: Mode, tags: Vec<str>, pair: Pair }
+
+pub fn consume(move v: Vec<u64>) -> u64 { v.len() }
+
+pub fn slices(xs: [u64], text: view str, pairs: Vec<Pair>) -> u64 {
+    let part: view str = text[2..6]
+    let rest = xs[1..3]
+    let n = part.len() + rest.len()
+    n + pairs.len() + text.len() + xs.len()
+}
+
+pub fn shapes(n: u64) -> u64 {
+    let tup = (n, "tuple text")
+    let arr: [u16; 4] = [1, 2, 3, 4]
+    let empty: str = ""
+    let none: Vec<u64> = []
+    let short = "x$n"
+    let boxed = Box.new<u64>(77)
+    let table: Map<str, u64> = Map.new()
+    table.insert("k", 9)
+    let job = Job { name: "a job name that is long enough: $n", mode: .Slow, tags: ["t$n", "u"], pair: Pair { a: 1, b: 0.5 } }
+    let byte: u8 = 65
+    let neg: i8 = -5
+    let grid: Vec<Vec<u8>> = [[1, 2], [3]]
+    let floats: Vec<f64> = [0.5, -1.25]
+    let given: Vec<u64> = [1, 2, 3, 4]
+    let pairs: Vec<Pair> = [Pair { a: 1, b: 1.5 }, Pair { a: 2, b: 2.5 }]
+    let got = slices(given, job.name, pairs)
+    let moved = consume(move given)
+    let t = got + moved
+    let u = t + none.len() + empty.len() + short.len() + grid.len() + floats.len() + arr.len() + boxed.get()
+    let w = u + table.len() + job.tags.len() + pairs.len() + tup.0
+    if byte > 1 && neg < 0 { return w }
+    0
+}
+
+pub fn main() -> u8 {
+    if shapes(3) > 0 { 0 } else { 1 }
+}

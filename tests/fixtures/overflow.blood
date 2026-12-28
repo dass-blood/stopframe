@@ -1,0 +1,19 @@
+/// Traps on integer overflow two calls below main.
+namespace overflow
+
+pub fn add_small(a: u8, b: u8) -> u8 {
+    let label = "adding"
+    let sum = a + b
+    if label.len() == 0 { return 0 }
+    sum
+}
+
+pub fn total(start: u8) -> u8 {
+    let step: u8 = 100
+    let once = add_small(start, step)
+    add_small(once, step)
+}
+
+pub fn main() -> u8 {
+    total(100)
+}

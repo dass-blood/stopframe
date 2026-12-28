@@ -1,0 +1,153 @@
+"""What breakpoints show: right values, or an explicit refusal."""
+
+import shutil
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+
+from support import binary, line, report, scratch, stop_at, values
+
+FREED = "dropped: its memory has been freed"
+
+
+class Values(unittest.TestCase):
+    def assertUnsupported(self, value, reason):
+        self.assertIsInstance(value, dict)
+        self.assertIn(reason, value.get("unsupported", "(decoded: %r)" % value))
+
+    def test_scalars_strings_structs_and_vecs(self):
+        result = stop_at("values", "let t = sum(nums)")
+        self.assertEqual(result["status"], "breakpoint")
+        self.assertEqual(result["warnings"], [])
+        got = values(result)
+        self.assertUnsupported(got.pop("maybe"), "opaque in DWARF")
+        self.assertUnsupported(got.pop("status"), "opaque in DWARF")
+        self.assertEqual(got, {
+            "n": 5,
+            "seed": "seed",
+            "small": "hello",
+            "edge": "12345678901234567890123",
+            "long": "seed-this string is long enough to live on the heap",
+            "count": -42,
+            "big": 18000000000000000000,
+            "ratio": 2.5,
+            "ok": True,
+            "p": {"x": -3, "y": 4},
+            "order": {"id": 5, "sku": "ABC-1", "at": {"x": 1, "y": 2}, "paid": True},
+            "nums": [10, 20, 30],
+            "words": ["one", "a rather longer word that will not fit inline"],
+        })
+
+    def test_nested_and_composite_types(self):
+        result = stop_at("shapes", "let got = slices(")
+        got = values(result)
+        self.assertUnsupported(got.pop("boxed"), "opaque in DWARF")
+        self.assertUnsupported(got.pop("table"), "hash tables")
+        self.assertEqual(got, {
+            "n": 3,
+            "tup": [3, "tuple text"],
+            "arr": [1, 2, 3, 4],
+            "empty": "",
+            "none": {"items": [], "len": 0, "maybe_moved": True},
+            "short": "x3",  # built at run time, stored inline
+            "job": {"name": "a job name that is long enough: 3", "mode": "Slow",
+                    "tags": ["t3", "u"], "pair": {"a": 1, "b": 0.5}},
+            "byte": 65,
+            "neg": -5,
+            "grid": [[1, 2], [3]],
+            "floats": [0.5, -1.25],
+            "given": [1, 2, 3, 4],
+            "pairs": [{"a": 1, "b": 1.5}, {"a": 2, "b": 2.5}],
+        })
+
+    def test_slices_and_views(self):
+        got = values(stop_at("shapes", "n + pairs.len()"))
+        self.assertEqual(got["xs"], [1, 2, 3, 4])
+        self.assertEqual(got["text"], "a job name that is long enough: 3")
+
+    def test_limits(self):
+        got = values(stop_at("churn", "end + live.len()", "--max-items", "3"))
+        self.assertEqual(got["big"], {"items": [0, 1, 2], "len": 5000, "truncated": True})
+        got = values(stop_at("values", "let t = sum(nums)", "--max-bytes", "8"))
+        self.assertEqual(got["long"], {"text": "seed-thi", "len": 51, "truncated": True})
+        self.assertEqual(got["small"], "hello")
+
+
+class StaleValues(unittest.TestCase):
+    """Blood frees an owner after its last use; DWARF still lists the name."""
+
+    assertUnsupported = Values.assertUnsupported
+
+    def test_dropped_after_last_use(self):
+        for options in ((), ("--no-guard",)):
+            with self.subTest(options):
+                got = values(stop_at("values", "let extra = match maybe", *options))
+                for name in ("long", "nums", "words"):
+                    self.assertUnsupported(got[name], FREED)
+                self.assertEqual((got["small"], got["t"]), ("hello", 60))
+
+    def test_freed_block_stays_recognised_after_many_allocations(self):
+        got = values(stop_at("churn", "end + live.len()"))
+        self.assertUnsupported(got["stale"], FREED)
+        self.assertUnsupported(got["bytes"], FREED)
+        self.assertEqual(got["live"], [7, 8, 9])
+
+    def test_moved_values(self):
+        got = values(stop_at("moves", "e + other.id"))
+        self.assertUnsupported(got["long"], FREED)
+        self.assertUnsupported(got["tag"]["seen"], FREED)
+        self.assertEqual(got["tag"]["id"], 41)
+        got = values(stop_at("shapes", "let t = got + moved"))
+        self.assertEqual(got["given"], {"items": [], "len": 0, "maybe_moved": True})
+
+    def test_no_guard_warns_about_what_it_cannot_prove(self):
+        result = stop_at("values", "let t = sum(nums)", "--no-guard")
+        self.assertEqual(result["heap_check"], "freelist")
+        self.assertEqual(values(result)["nums"], [10, 20, 30])
+        self.assertTrue(any("may be stale" in w for w in result["warnings"]))
+
+    def test_every_line_shows_the_true_value_or_a_refusal(self):
+        truth = {
+            "long": "seed-this string is long enough to live on the heap",
+            "nums": [10, 20, 30],
+            "words": ["one", "a rather longer word that will not fit inline"],
+            "edge": "12345678901234567890123",
+            "count": -42,
+            "t": 60,
+            "used": 141,
+        }
+        path = binary("values")
+        numbers = range(line("values", 'let small = "hello"'), line("values", "return used + extra") + 1)
+        with ThreadPoolExecutor(4) as pool:
+            results = list(pool.map(lambda n: report(path, "--break", "values.blood:%d" % n), numbers))
+        for number, result in zip(numbers, results):
+            for name, value in values(result).items():
+                if name in truth and value != truth[name]:
+                    with self.subTest(line=number, name=name):
+                        self.assertUnsupported(value, FREED)
+
+
+class UnknownRuntime(unittest.TestCase):
+    def test_strings_are_refused_until_a_layout_is_forced(self):
+        path = scratch("values")
+        shutil.copy(binary("values"), path)
+        with open(path, "rb") as f:
+            data = f.read()
+        known = b"str_free_val$a33ad74bf3df0b1d"
+        self.assertIn(known, data)
+        with open(path, "wb") as f:
+            f.write(data.replace(known, b"str_free_val$" + b"0" * 16))
+        where = ["--break", "values.blood:%d" % line("values", "let t = sum(nums)")]
+
+        result = report(path, *where)
+        got = values(result)
+        self.assertEqual(result["layout"], {"version": None, "match": "unknown"})
+        for name in ("small", "long", "nums"):
+            Values.assertUnsupported(self, got[name], "unrecognised Blood runtime")
+        self.assertEqual((got["count"], got["p"]), (-42, {"x": -3, "y": 4}))
+
+        got = values(report(path, "--layout", "0.0.25", *where))
+        self.assertEqual((got["small"], got["nums"]), ("hello", [10, 20, 30]))
+
+
+if __name__ == "__main__":
+    unittest.main()

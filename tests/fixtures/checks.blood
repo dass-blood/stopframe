@@ -1,0 +1,23 @@
+/// One trap per command-line word: assert, divide, requires.
+namespace checks
+
+pub fn half(n: u64) -> u64 requires n > 1 { n / 2 }
+
+pub fn run(which: str, n: u64) -> u64 {
+    if which == "assert" { assert n == 1 }
+    if which == "divide" { return 10 / n }
+    if which == "requires" { return half(n) }
+    if which == "spin" {
+        let i: u64 = 0
+        while n == 0 { i = (i + 1) % 1000 }
+        return i
+    }
+    n
+}
+
+pub fn main() -> u8 needs { std.sys.Env } {
+    let args = std.os.args()
+    if args.len() == 0 { return 3 }
+    let r = run(args[0], args.len() - 1)
+    if r > 0 { 0 } else { 1 }
+}

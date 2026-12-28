@@ -1,0 +1,91 @@
+"""The interactive GDB printers and the MCP server."""
+
+import json
+import os
+import subprocess
+import tempfile
+import unittest
+
+from support import STOPFRAME, binary, cli, line
+
+
+def gdb_session(fixture, text, *commands):
+    init = cli("gdb-init").stdout
+    with tempfile.NamedTemporaryFile("w", suffix=".gdb") as script:
+        script.write(init)
+        script.flush()
+        argv = ["gdb", "-nx", "-q", "-batch", "-ex", "set debuginfod enabled off", "-x", script.name,
+                "-ex", "break %s.blood:%d" % (fixture, line(fixture, text)), "-ex", "run"]
+        for command in commands:
+            argv += ["-ex", command]
+        return subprocess.run(argv + [binary(fixture)], capture_output=True, text=True, timeout=60).stdout
+
+
+class GdbPrinters(unittest.TestCase):
+    def test_live_values(self):
+        out = gdb_session("values", "let t = sum(nums)", "info locals")
+        for want in (
+            'small = "hello"',
+            'long = "seed-this string is long enough to live on the heap"',
+            "nums = Vec_u64 len=3 = {10, 20, 30}",
+            'words = Vec_Str len=2 = {"one", "a rather longer word that will not fit inline"}',
+            'order = {id = 5, sku = "ABC-1", at = {x = 1, y = 2}, paid = true}',
+            "maybe = <unsupported: Option_u64 is opaque in DWARF>",
+        ):
+            self.assertIn(want, out)
+
+    def test_freed_values_and_stepping(self):
+        out = gdb_session("values", "let t = sum(nums)", "print nums", "next", "print nums")
+        self.assertIn("$1 = Vec_u64 len=3 = {10, 20, 30}", out)
+        self.assertIn("$2 = <unsupported: dropped: its memory has been freed>", out)
+
+    def test_print_elements_is_respected(self):
+        out = gdb_session("churn", "end + live.len()", "set print elements 4", "print big")
+        self.assertIn("$1 = Vec_u64 len=5000 = {0, 1, 2, 3...}", out)
+
+
+class Mcp(unittest.TestCase):
+    def talk(self, *messages):
+        text = "".join(m if isinstance(m, str) else json.dumps(m) + "\n" for m in messages)
+        done = subprocess.run(STOPFRAME + ["mcp"], input=text, capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return [json.loads(reply) for reply in done.stdout.splitlines()]
+
+    def call(self, name, **arguments):
+        reply, = self.talk({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                            "params": {"name": name, "arguments": arguments}})
+        return reply
+
+    def test_handshake(self):
+        first, second = self.talk(
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26"}},
+            {"jsonrpc": "2.0", "method": "notifications/initialized"},
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+        self.assertEqual(first["result"]["protocolVersion"], "2025-03-26")
+        self.assertEqual([t["name"] for t in second["result"]["tools"]], ["inspect_trap", "inspect_breakpoint"])
+
+    def test_inspect_trap(self):
+        result = self.call("inspect_trap", binary=binary("bounds"))["result"]
+        self.assertFalse(result["isError"])
+        found = json.loads(result["content"][0]["text"])
+        self.assertEqual((found["trap"]["kind"], found["trap"]["index"]), ("bounds_check", 7))
+
+    def test_inspect_breakpoint(self):
+        where = "values.blood:%d" % line("values", "let t = sum(nums)")
+        result = self.call("inspect_breakpoint", binary=binary("values"), location=where)["result"]
+        found = json.loads(result["content"][0]["text"])
+        self.assertEqual(found["breakpoint"], where)
+        self.assertIn({"name": "nums", "kind": "local", "type": "Vec_u64", "value": [10, 20, 30],
+                       "line": line("values", "let nums: Vec<u64>")}, found["frames"][0]["locals"])
+
+    def test_failures(self):
+        missing = self.call("inspect_trap", binary=os.path.join(os.sep, "no", "such"))["result"]
+        self.assertTrue(missing["isError"])
+        self.assertEqual(self.call("inspect_breakpoint", binary="x")["error"]["code"], -32602)
+        self.assertEqual(self.call("nope")["error"]["code"], -32602)
+        replies = self.talk("not json\n", {"jsonrpc": "2.0", "id": 5, "method": "zap"})
+        self.assertEqual([r["error"]["code"] for r in replies], [-32700, -32601])
+
+
+if __name__ == "__main__":
+    unittest.main()

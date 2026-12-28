@@ -1,0 +1,27 @@
+/// Allocates and drops in a loop, then stops with a stale owner still in scope.
+namespace churn
+
+pub enum Level { Low, Mid, High }
+
+pub fn peek(v: view Vec<u64>, raw: [u8], b: view Vec<u8>, lv: Level) -> u64 { v.len() + raw.len() + b.len() }
+
+pub fn work(rounds: u64) -> u64 {
+    let stale: Vec<u64> = [111, 222, 333]
+    let kept = stale.len()
+    let acc: u64 = 0
+    for i in 0..rounds {
+        let tmp: Vec<u64> = [i, i + 1, i + 2]
+        acc += tmp[1]
+    }
+    let live: Vec<u64> = [7, 8, 9]
+    let big: Vec<u64> = []
+    for i in 0..5000 { big.push(i) }
+    let bytes: Vec<u8> = [65, 66, 67]
+    let q = peek(live, bytes, bytes, .High)
+    let end = acc + kept
+    end + live.len() + big.len() + q
+}
+
+pub fn main() -> u8 {
+    if work(20000) > 0 { 0 } else { 1 }
+}
