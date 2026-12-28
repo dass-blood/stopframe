@@ -1,0 +1,179 @@
+"""The stopframe command."""
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+from . import __version__, layouts
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+GDB_INIT = os.path.join(HERE, "gdb_init.py")
+DRIVER = os.path.join(HERE, "driver.py")
+
+
+class Error(Exception):
+    pass
+
+
+def inspect(binary, args=(), breaks=(), timeout=None, guard=True, layout=None,
+            max_items=32, max_bytes=512, stdin=None, output=None):
+    """Run a program under GDB and return the report as a dict.
+
+    The program's stdout and stderr go to `output` (default: our stderr).
+    """
+    path = os.path.realpath(binary)
+    if not os.path.isfile(path):
+        raise Error("no such file: %s" % binary)
+    if not os.access(path, os.X_OK):
+        raise Error("not executable: %s" % binary)
+    for spec in breaks:
+        if not re.fullmatch(r".+:[1-9][0-9]*", spec):
+            raise Error("breakpoint must be file:line, got %r" % spec)
+    gdb = shutil.which(os.environ.get("STOPFRAME_GDB", "gdb"))
+    if gdb is None:
+        raise Error("gdb not found on PATH")
+    with tempfile.TemporaryDirectory(prefix="stopframe-") as tmp:
+        request = {
+            "binary": path,
+            "args": list(args),
+            "breaks": list(breaks),
+            "timeout": timeout,
+            "guard": guard,
+            "layout": layout,
+            "max_items": max_items,
+            "max_bytes": max_bytes,
+            "out": os.path.join(tmp, "report.json"),
+        }
+        command = [gdb, "-nx", "-q", "-batch-silent",
+                   "-ex", "python STOPFRAME_REQUEST = %r" % request,
+                   "-x", DRIVER, path]
+        try:
+            # The driver interrupts the program itself; the extra time here is
+            # for a GDB that has hung.
+            done = subprocess.run(command, stdin=stdin, stdout=output or sys.stderr,
+                                  stderr=output or sys.stderr,
+                                  timeout=timeout + 20 if timeout else None)
+        except subprocess.TimeoutExpired:
+            raise Error("GDB did not answer after the timeout") from None
+        try:
+            with open(request["out"]) as f:
+                report = json.load(f)
+        except (OSError, ValueError):
+            raise Error("GDB exited with %d and left no report" % done.returncode) from None
+    if "error" in report:
+        raise Error(report["error"])
+    return report
+
+
+def headline(report):
+    status = report["status"]
+    if status == "trap":
+        trap = report["trap"]
+        text = "trap: " + trap["kind"]
+        if "index" in trap:
+            text += ", index %d out of bounds for len %d" % (trap["index"], trap["len"])
+        return text
+    if status == "breakpoint":
+        return "breakpoint: " + report["breakpoint"]
+    if status == "signal":
+        return "signal: " + report["signal"]
+    if status == "timeout":
+        return "timeout: still running after %gs" % report["timeout"]
+    if status == "exited":
+        return "exited with code %d" % report["exit_code"]
+    return status
+
+
+def show(value):
+    if isinstance(value, dict) and "unsupported" in value:
+        return "<unsupported: %s>" % value["unsupported"]
+    return json.dumps(value, ensure_ascii=False)
+
+
+def render(report):
+    lines = [headline(report)]
+    location = report.get("location")
+    if location:
+        lines.append("  at %s:%d in %s" % (location["file"], location["line"], location["function"]))
+        if location["source"]:
+            lines.append("     %s" % location["source"])
+    for frame in report.get("frames", ()):
+        where = "%s:%d" % (frame["file"], frame["line"]) if frame["file"] else frame["pc"]
+        lines.append("#%d %s  %s" % (frame["index"], frame["function"] or "??", where))
+        for var in frame.get("locals", ()):
+            note = "  (shadowed)" if var.get("shadowed") else ""
+            lines.append("     %s: %s = %s%s" % (var["name"], var["type"], show(var["value"]), note))
+    lines += ["warning: " + w for w in report["warnings"]]
+    return "\n".join(lines)
+
+
+def positive(kind):
+    def parse(text):
+        number = kind(text)
+        if not number > 0:
+            raise argparse.ArgumentTypeError("must be above zero")
+        return number
+    return parse
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(prog="stopframe", description="Trap post-mortems for Blood programs.")
+    parser.add_argument("--version", action="version", version="stopframe " + __version__)
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    run = commands.add_parser(
+        "run", help="run a program and report the first trap or breakpoint",
+        usage="stopframe run <binary> [--break file:line]... [--json] [options] [-- args...]",
+        epilog="The report goes to stdout, the program's own output to stderr.")
+    run.add_argument("binary")
+    run.add_argument("--break", dest="breaks", action="append", default=[], metavar="FILE:LINE",
+                     help="stop here too; may be repeated")
+    run.add_argument("--json", action="store_true", help="print the report as JSON")
+    run.add_argument("--timeout", type=positive(float), metavar="SEC",
+                     help="interrupt the program after SEC seconds and report where it was")
+    run.add_argument("--no-guard", action="store_true",
+                     help="keep the normal allocator: faster, but stale values can slip through")
+    run.add_argument("--layout", choices=sorted(layouts.LAYOUTS),
+                     help="assume this Blood version when the runtime is not recognised")
+    run.add_argument("--max-items", type=positive(int), default=32, metavar="N",
+                     help="elements shown per sequence (default 32)")
+    run.add_argument("--max-bytes", type=positive(int), default=512, metavar="N",
+                     help="bytes shown per string (default 512)")
+
+    commands.add_parser("gdb-init", help="print the lines that load the pretty-printers in GDB")
+    commands.add_parser("mcp", help="serve inspect_trap and inspect_breakpoint over stdio")
+    return parser
+
+
+def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    program_args = []
+    if "--" in argv:
+        cut = argv.index("--")
+        argv, program_args = argv[:cut], argv[cut + 1:]
+    options = build_parser().parse_args(argv)
+    if options.command == "gdb-init":
+        print("source %s" % GDB_INIT)
+        print("set environment BLOOD_RT_GUARD=1")
+        return 0
+    if options.command == "mcp":
+        from . import mcp
+        return mcp.serve(sys.stdin, sys.stdout)
+    try:
+        report = inspect(options.binary, program_args, options.breaks, options.timeout,
+                         not options.no_guard, options.layout, options.max_items, options.max_bytes)
+    except Error as e:
+        print("stopframe: %s" % e, file=sys.stderr)
+        return 2
+    except KeyboardInterrupt:
+        return 130
+    if options.json:
+        print(json.dumps(report, indent=2))
+    else:
+        print(render(report))
+    return 0
