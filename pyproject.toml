@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "stopframe"
+version = "0.1.0"
+description = "Trap post-mortems and GDB pretty-printers for the Blood programming language"
+readme = "README.md"
+requires-python = ">=3.8"
+license = { file = "LICENSE" }
+authors = [{ name = "Jacer Omri" }]
+
+[project.scripts]
+stopframe = "stopframe.cli:main"
+
+[tool.setuptools]
+packages = ["stopframe"]
