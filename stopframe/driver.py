@@ -30,6 +30,11 @@ SETTINGS = (
     "handle SIGINT stop nopass",
 )
 MAX_FRAMES = 64
+# Where __blood_trap_bounds(site, index, len) finds index and len.
+BOUNDS_REGISTERS = {
+    "i386:x86-64": ("$rsi", "$rdx"),
+    "aarch64": ("$x1", "$x2"),
+}
 
 
 class Failure(Exception):
@@ -184,10 +189,10 @@ class Run:
         if kind != "bounds":
             return {"kind": kind, "symbol": symbol}
         trap = {"kind": "bounds_check", "symbol": symbol}
-        if gdb.newest_frame().architecture().name() == "i386:x86-64":
-            # __blood_trap_bounds(site, index, len)
-            trap["index"] = int(gdb.parse_and_eval("$rsi")) & layouts.MASK64
-            trap["len"] = int(gdb.parse_and_eval("$rdx")) & layouts.MASK64
+        registers = BOUNDS_REGISTERS.get(gdb.newest_frame().architecture().name())
+        if registers:
+            index, length = (int(gdb.parse_and_eval(r)) & layouts.MASK64 for r in registers)
+            trap["index"], trap["len"] = index, length
         return trap
 
     def frames(self):
