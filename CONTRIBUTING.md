@@ -4,7 +4,7 @@ Bug reports, layouts for new Blood versions and small fixes are all welcome. For
 
 ## Setup
 
-There is nothing to install. Clone the repo and run `bin/stopframe`. You need Python 3.10 or later, and for the full tests, `gdb` with Python support and `blood` 0.0.25 on Linux. Blood itself needs Clang 16 or later and lld to link programs.
+There is nothing to install. Clone the repo and run `bin/stopframe`. You need Python 3.10 or later, and for the full tests, `gdb` with Python support and `blood` 0.0.25 on Linux. Blood itself needs Clang 16 or later and lld to link programs. A few tests also use `strip` and `objcopy` from binutils.
 
 ## Tests
 

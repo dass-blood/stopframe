@@ -7,7 +7,7 @@
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)](pyproject.toml)
 [![Blood 0.0.25](https://img.shields.io/badge/blood-0.0.25-b3202c)](https://github.com/anomalyco/blood/releases/tag/v0.0.25)
 
-# stopframe
+# <img src="assets/icon.png" width="36" height="36" align="absmiddle" alt=""> stopframe
 
 Runs a [Blood](https://github.com/anomalyco/blood) program under GDB, stops where it traps (or at a line you pick), and prints the backtrace with decoded locals. There is a JSON mode for scripts, and the same decoders load into interactive GDB as pretty-printers.
 
@@ -61,14 +61,14 @@ The program stops at the first of: a trap, a breakpoint, a fatal signal, the tim
 | `--json` | Print the report as JSON. |
 | `--timeout SEC` | Interrupt the program and report where it was. |
 | `--max-items N`, `--max-bytes N` | How much of a sequence (32) or string (512) to show. |
-| `--no-guard` | Keep the normal allocator. See [stale values](#stale-values). |
+| `--no-guard` | Keep the normal allocator, even if `BLOOD_RT_GUARD` is set in your shell. See [stale values](#stale-values). |
 | `--layout VERSION` | Assume a Blood version when the runtime is not recognised. |
 
 The exit code is 0 whenever there is a report, whatever the program did, and 2 when stopframe could not run it.
 
 ### JSON
 
-`status` is `trap`, `breakpoint`, `signal`, `timeout`, `exited` or `killed`. Trimmed:
+`status` is `trap`, `breakpoint`, `signal`, `timeout`, `exited`, `killed`, or `stopped` for a stop that fits none of these. Trimmed:
 
 ```json
 {

@@ -7,8 +7,8 @@ The command line and MCP server share one inspection path. GDB loads a Python dr
 
 ## Trace a request
 
-1. [cli.py](https://github.com/dass-blood/stopframe/blob/main/stopframe/cli.py) checks the executable and breakpoints, resolves GDB and creates a temporary directory. It passes a request to GDB as `STOPFRAME_REQUEST`, including the path to `report.json`.
-2. [driver.py](https://github.com/dass-blood/stopframe/blob/main/stopframe/driver.py) identifies the layout and sets internal breakpoints at the first instruction of each available trap symbol. Arguments still occupy registers there. It installs user breakpoints and starts the program.
+1. [cli.py](https://github.com/dass-blood/stopframe/blob/main/stopframe/cli.py) checks the executable and breakpoints, resolves GDB, identifies the layout and creates a temporary directory. It writes the request there, including the path to `report.json`, and gives GDB its location as `STOPFRAME_REQUEST`.
+2. [driver.py](https://github.com/dass-blood/stopframe/blob/main/stopframe/driver.py) reads the request and sets internal breakpoints at the first instruction of each available trap symbol. Arguments still occupy registers there. It installs user breakpoints and starts the program.
 3. At a stop, the driver walks the stack and collects arguments and locals. [decode.py](https://github.com/dass-blood/stopframe/blob/main/stopframe/decode.py) converts `gdb.Value` objects into Python data. The driver records the first source frame outside `std.` as `location`.
 4. The driver writes the report and kills a still-running program. The CLI reads the file, removes the temporary directory and prints text or JSON. Redirect stdout if you need a lasting copy.
 

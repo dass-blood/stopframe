@@ -43,6 +43,7 @@ class Values(unittest.TestCase):
         got = values(result)
         self.assertUnsupported(got.pop("boxed"), "opaque in DWARF")
         self.assertUnsupported(got.pop("table"), "hash tables")
+        self.assertUnsupported(got.pop("units"), "2 elements of size zero")
         self.assertEqual(got, {
             "n": 3,
             "tup": [3, "tuple text"],

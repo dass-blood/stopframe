@@ -21,11 +21,13 @@ Supply an executable file. Use a Blood build with `--dev --symbols` for source l
 | `--timeout SEC` | None | Interrupt after a positive number of seconds. Fractions allowed. The CLI gives GDB another 20 seconds to respond. |
 | `--max-items N` | 32 | Positive integer limit per sequence |
 | `--max-bytes N` | 512 | Positive integer byte limit per string read from memory. Inline text is returned whole. |
-| `--no-guard` | Off | Skip setting `BLOOD_RT_GUARD=1`. See [stale values](../../concepts/guard/). |
+| `--no-guard` | Off | Run without `BLOOD_RT_GUARD`, even if your shell sets it. See [stale values](../../concepts/guard/). |
 | `--layout VERSION` | Detect | Force a layout. The only choice is `0.0.25`. |
 | `-- args...` | Empty | Pass the remaining words to the program, including words starting with a dash |
 
 Set `STOPFRAME_GDB` to choose another GDB executable. The default is `gdb` on `PATH`. The report goes to stdout. Program stdout, program stderr and GDB diagnostics go to stderr. Standard input is inherited.
+
+GDB starts the program through `/bin/sh`, so your login shell and its startup files play no part. Arguments must be valid text in your locale. Scripts embedded in the program for GDB to load are ignored.
 
 Example from `tests/fixtures` with the [build tools](../../installation/) installed
 

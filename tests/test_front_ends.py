@@ -1,15 +1,17 @@
 """The interactive GDB printers and the MCP server."""
 
+import io
 import json
 import os
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
-from support import STOPFRAME, binary, cli, line, needs_gdb
+from support import STOPFRAME, binary, cli, environ, line, needs_gdb, other_stopframe
 
 
-def gdb_session(fixture, text, *commands):
+def gdb_session(fixture, text, *commands, env=None):
     init = cli("gdb-init").stdout
     with tempfile.NamedTemporaryFile("w", suffix=".gdb") as script:
         script.write(init)
@@ -18,7 +20,8 @@ def gdb_session(fixture, text, *commands):
                 "-ex", "break %s.blood:%d" % (fixture, line(fixture, text)), "-ex", "run"]
         for command in commands:
             argv += ["-ex", command]
-        return subprocess.run(argv + [binary(fixture)], capture_output=True, text=True, timeout=60).stdout
+        return subprocess.run(argv + [binary(fixture)], capture_output=True, text=True, timeout=60,
+                              env=env).stdout
 
 
 @needs_gdb
@@ -40,15 +43,32 @@ class GdbPrinters(unittest.TestCase):
         self.assertIn("$1 = Vec_u64 len=3 = {10, 20, 30}", out)
         self.assertIn("$2 = <unsupported: dropped: its memory has been freed>", out)
 
+    def test_elements_without_a_size(self):
+        out = gdb_session("shapes", "let got = slices(", "print units")
+        self.assertIn("$1 = <unsupported: 2 elements of size zero>", out)
+
+    def test_another_installed_stopframe_is_not_picked_up(self):
+        env = environ(PYTHONPATH=other_stopframe())
+        self.assertIn('small = "hello"', gdb_session("values", "let t = sum(nums)", "info locals", env=env))
+
+    def test_two_programs_in_one_session(self):
+        out = gdb_session("values", "let t = sum(nums)", "print nums", "set detach-on-fork off",
+                          "add-inferior -exec %s" % binary("churn"), "inferior 2",
+                          "break churn.blood:%d" % line("churn", "end + live.len()"), "run", "print live",
+                          "inferior 1", "print nums")
+        for want in ("$1 = Vec_u64 len=3 = {10, 20, 30}", "$2 = Vec_u64 len=3 = {7, 8, 9}",
+                     "$3 = Vec_u64 len=3 = {10, 20, 30}"):
+            self.assertIn(want, out)
+
     def test_print_elements_is_respected(self):
         out = gdb_session("churn", "end + live.len()", "set print elements 4", "print big")
         self.assertIn("$1 = Vec_u64 len=5000 = {0, 1, 2, 3...}", out)
 
 
 class Mcp(unittest.TestCase):
-    def talk(self, *messages):
-        text = "".join(m if isinstance(m, str) else json.dumps(m) + "\n" for m in messages)
-        done = subprocess.run(STOPFRAME + ["mcp"], input=text, capture_output=True, text=True, timeout=60)
+    def talk(self, *messages, env=None):
+        data = b"".join(m if isinstance(m, bytes) else json.dumps(m).encode() + b"\n" for m in messages)
+        done = subprocess.run(STOPFRAME + ["mcp"], input=data, capture_output=True, timeout=60, env=env)
         self.assertEqual(done.returncode, 0, done.stderr)
         return [json.loads(reply) for reply in done.stdout.splitlines()]
 
@@ -56,6 +76,17 @@ class Mcp(unittest.TestCase):
         reply, = self.talk({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
                             "params": {"name": name, "arguments": arguments}})
         return reply
+
+    def test_internal_error_does_not_end_the_session(self):
+        from stopframe import mcp
+        requests = io.BytesIO(b'{"id":1,"method":"tools/call"}\n{"id":2,"method":"ping"}\n')
+        output = io.BytesIO()
+        with (mock.patch.object(mcp, "call_tool", side_effect=RuntimeError),
+              mock.patch("sys.stderr", io.StringIO())):
+            mcp.serve(requests, output)
+        error, ping = map(json.loads, output.getvalue().splitlines())
+        self.assertEqual(error["error"]["code"], -32603)
+        self.assertEqual(ping["result"], {})
 
     def test_handshake(self):
         first, second = self.talk(
@@ -86,8 +117,39 @@ class Mcp(unittest.TestCase):
         self.assertTrue(missing["isError"])
         self.assertEqual(self.call("inspect_breakpoint", binary="x")["error"]["code"], -32602)
         self.assertEqual(self.call("nope")["error"]["code"], -32602)
-        replies = self.talk("not json\n", {"jsonrpc": "2.0", "id": 5, "method": "zap"})
+        replies = self.talk(b"not json\n", {"jsonrpc": "2.0", "id": 5, "method": "zap"})
         self.assertEqual([r["error"]["code"] for r in replies], [-32700, -32601])
+
+    def test_bad_input_does_not_end_the_session(self):
+        def call(**arguments):
+            return {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                    "params": {"name": "inspect_trap", "arguments": arguments}}
+
+        *replies, last = self.talk(
+            b"\xff\xfe\n",
+            b"[" * 200000 + b"\n",
+            b"[]\n",
+            call(binary="a\0b"),
+            call(binary="x", timeout=float("inf")),
+            call(binary="x", timeout=10 ** 400),
+            {"jsonrpc": "2.0", "id": 2, "method": "ping"})
+        self.assertEqual([r["error"]["code"] for r in replies if "error" in r],
+                         [-32700, -32700, -32600, -32602, -32602])
+        self.assertIn("NUL", replies[3]["result"]["content"][0]["text"])
+        self.assertEqual(last, {"jsonrpc": "2.0", "id": 2, "result": {}})
+
+    def test_batch(self):
+        ping = {"jsonrpc": "2.0", "id": 1, "method": "ping"}
+        note = {"jsonrpc": "2.0", "method": "notifications/initialized"}
+        replies, = self.talk([ping, note, dict(ping, id=2)], [note])
+        self.assertEqual([r["id"] for r in replies], [1, 2])
+
+    def test_input_is_utf8_in_any_locale(self):
+        message = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                   "params": {"name": "inspect_trap", "arguments": {"binary": "/no/caf\u00e9"}}}
+        reply, = self.talk(json.dumps(message, ensure_ascii=False).encode() + b"\n",
+                           env=environ(PYTHONIOENCODING="cp1252"))
+        self.assertEqual(reply["result"]["content"][0]["text"], "no such file: /no/caf\u00e9")
 
 
 if __name__ == "__main__":

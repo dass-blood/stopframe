@@ -15,7 +15,7 @@ Without GDB or Blood, or outside Linux, expect skips. [Layout tests](https://git
 
 ## Require all debugger tests
 
-On Linux with [all prerequisites](../../installation/), put Blood 0.0.25 and GDB on `PATH`. Alternatively set `BLOOD` to the absolute compiler path.
+On Linux with [all prerequisites](../../installation/) and binutils, put Blood 0.0.25 and GDB on `PATH`. Alternatively set `BLOOD` to the absolute compiler path.
 
 ```sh
 STOPFRAME_FULL=1 python3 -m unittest discover -s tests -v

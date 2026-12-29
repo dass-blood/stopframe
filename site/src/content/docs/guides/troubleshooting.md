@@ -11,13 +11,17 @@ The CLI could not find GDB. Check `command -v gdb` and the `STOPFRAME_GDB` overr
 
 ## GDB left no report
 
-`GDB exited with … and left no report` means the driver failed to write readable JSON. The exit number varies. Check the preceding stderr for Python errors. Test the same GDB executable that stopframe uses.
+`GDB exited with … and left no report` means the driver did not run or failed to write readable JSON. The exit number varies. Check the preceding stderr for Python errors. Test the same GDB executable that stopframe uses.
 
 ```sh
 "${STOPFRAME_GDB:-gdb}" -nx -q -batch -ex 'python import sys; print(sys.version)'
 ```
 
 If the Python command is unavailable, install a GDB build with embedded Python. Setting up a separate Python environment won't change GDB. Retry the check and then `stopframe run ./overflow --json`.
+
+## `the GDB driver failed`
+
+The driver started and then hit an unexpected error. The message names it and stderr has the traceback. [Report a bug](../../development/contributing/) with both.
 
 ## `no Blood trap symbols found: traps will not be caught`
 

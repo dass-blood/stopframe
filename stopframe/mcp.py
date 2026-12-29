@@ -2,7 +2,9 @@
 
 import json
 import subprocess
+import sys
 import tempfile
+import traceback
 
 from . import __version__, cli
 
@@ -56,7 +58,8 @@ def check_arguments(tool, arguments):
         if name == "args":
             good = isinstance(value, list) and all(isinstance(a, str) for a in value)
         elif name == "timeout":
-            good = isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0
+            good = (isinstance(value, (int, float)) and not isinstance(value, bool)
+                    and 0 < value <= cli.MAX_TIMEOUT)
         else:
             good = isinstance(value, str)
         if not good:
@@ -103,11 +106,17 @@ def dispatch(method, params):
 
 
 def handle(line):
-    """Answer one line, or return None for a notification."""
+    """Answer one line, or return None when there is nothing to answer."""
     try:
         message = json.loads(line)
-    except ValueError:
+    except (ValueError, RecursionError):
         return failure(None, -32700, "not JSON")
+    if isinstance(message, list) and message:  # a batch, part of 2025-03-26
+        return [reply for reply in map(answer, message) if reply is not None] or None
+    return answer(message)
+
+
+def answer(message):
     if not isinstance(message, dict) or not isinstance(message.get("method"), str):
         return failure(None, -32600, "not a request")
     if "id" not in message:
@@ -119,6 +128,10 @@ def handle(line):
         result = dispatch(message["method"], params)
     except RpcError as e:
         return failure(message["id"], e.code, str(e))
+    except Exception as e:
+        # One bad request must not take the server down.
+        traceback.print_exc(file=sys.stderr)
+        return failure(message["id"], -32603, "internal error: %s" % type(e).__name__)
     return {"jsonrpc": "2.0", "id": message["id"], "result": result}
 
 
@@ -127,11 +140,12 @@ def failure(request_id, code, message):
 
 
 def serve(reader, writer):
+    """Answer requests from one binary stream on another until the end of input."""
     for line in reader:
         if not line.strip():
             continue
         reply = handle(line)
         if reply is not None:
-            writer.write(json.dumps(reply) + "\n")
+            writer.write(json.dumps(reply).encode() + b"\n")
             writer.flush()
     return 0

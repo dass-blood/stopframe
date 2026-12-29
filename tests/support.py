@@ -32,14 +32,13 @@ def _build(name):
     """Build one fixture, trying again if the compiler crashes or hangs.
 
     Blood 0.0.25 does that now and then on arm64 Linux, sometimes several times
-    in a row with the same cache. A compile error is final.
+    in a row with the same cache. Only the transient shard error is retryable on a normal exit.
     """
     for attempt in range(BUILD_ATTEMPTS):
-        # A store per fixture, so the builds can run side by side.
+        # Parallel builds also share object shards unless their caches are isolated.
         store = os.path.join(_build_dir, "%s.store%d" % (name, attempt))
         env = dict(os.environ)
-        if attempt:
-            env["XDG_CACHE_HOME"] = os.path.join(_build_dir, "%s.cache%d" % (name, attempt))
+        env["XDG_CACHE_HOME"] = os.path.join(_build_dir, "%s.cache%d" % (name, attempt))
         try:
             done = subprocess.run(
                 [BLOOD, "--db", store, "build", name + ".main",
@@ -51,7 +50,7 @@ def _build(name):
             if done.returncode == 0:
                 return
             problem = "exited %d:\n%s%s" % (done.returncode, done.stdout, done.stderr)
-            if done.returncode > 0:
+            if done.returncode > 0 and "object changed under the build during compile (shards)" not in problem:
                 break
         print("blood build %s %s" % (name, problem), file=sys.stderr)
     raise RuntimeError("building %s failed: blood %s" % (name, problem))
@@ -89,8 +88,21 @@ def cli(*args, **kwargs):
     return subprocess.run(STOPFRAME + list(args), capture_output=True, text=True, timeout=60, **kwargs)
 
 
-def report(path, *options, args=()):
-    done = cli("run", path, "--json", *options, "--", *args)
+def environ(**changes):
+    return dict(os.environ, **changes)
+
+
+def other_stopframe():
+    """A directory with an unrelated package of the same name, for PYTHONPATH."""
+    path = scratch("other_stopframe")
+    os.makedirs(os.path.join(path, "stopframe"), exist_ok=True)
+    with open(os.path.join(path, "stopframe", "__init__.py"), "w") as f:
+        f.write("raise RuntimeError('wrong package')\n")
+    return path
+
+
+def report(path, *options, args=(), **kwargs):
+    done = cli("run", path, "--json", *options, "--", *args, **kwargs)
     if done.returncode:
         raise AssertionError("stopframe exited %d: %s" % (done.returncode, done.stderr))
     return json.loads(done.stdout)

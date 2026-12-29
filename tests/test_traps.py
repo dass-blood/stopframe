@@ -4,9 +4,11 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 
-from support import FIXTURES, binary, cli, line, needs_gdb, report, scratch, values
+from support import (FIXTURES, binary, cli, environ, line, needs_gdb, other_stopframe, report, scratch,
+                     values)
 
 from stopframe import __version__
 
@@ -89,6 +91,21 @@ class OtherEndings(unittest.TestCase):
         self.assertEqual(result["location"]["function"], "checks.run")
         self.assertEqual(values(result, result["location"]["frame"])["which"], "spin")
 
+    def test_timeout_shorter_than_the_startup(self):
+        for seconds in ("0.000001", "0.02"):
+            with self.subTest(seconds):
+                result = report(binary("checks"), "--timeout", seconds, args=["spin"])
+                self.assertEqual(result["status"], "timeout")
+
+    @unittest.skipUnless(shutil.which("cc"), "needs a C compiler")
+    def test_static_binary_timeout(self):
+        path = scratch("checks") + "-static"
+        build = subprocess.run(["cc", "-static", "-nostdlib", "-x", "c", "-", "-o", path],
+                               input=b"void _start(void) { for (;;) {} }", capture_output=True)
+        if build.returncode:
+            self.skipTest("compiler does not support static executables")
+        self.assertEqual(report(path, "--timeout", "0.2")["status"], "timeout")
+
     def test_stripped_binary_says_so(self):
         path = scratch("overflow")
         shutil.copy(binary("overflow"), path)
@@ -97,6 +114,56 @@ class OtherEndings(unittest.TestCase):
         self.assertEqual((result["status"], result["exit_code"]), ("exited", 101))
         self.assertEqual(result["layout"]["match"], "absent")
         self.assertTrue(any("traps will not be caught" in w for w in result["warnings"]))
+
+
+@needs_gdb
+class Surroundings(unittest.TestCase):
+    """The user's environment must not change what is reported."""
+
+    def test_login_shell_is_not_involved(self):
+        result = report(binary("overflow"), env=environ(SHELL="/bin/false"))
+        self.assertEqual(result["status"], "trap")
+
+    def test_another_installed_stopframe_is_not_picked_up(self):
+        result = report(binary("overflow"), env=environ(PYTHONPATH=other_stopframe()))
+        self.assertEqual(result["status"], "trap")
+
+    def test_no_guard_wins_over_the_environment(self):
+        where = "values.blood:%d" % line("values", "let t = sum(nums)")
+        result = report(binary("values"), "--no-guard", "--break", where, env=environ(BLOOD_RT_GUARD="1"))
+        # The guard allocator would have proven these blocks live.
+        self.assertTrue(any("may be stale" in w for w in result["warnings"]))
+
+    def test_accents_in_the_c_locale(self):
+        path = scratch("checks") + "-caf\u00e9"
+        shutil.copy(binary("checks"), path)
+        where = "checks.blood:%d" % line("checks", "let r = run(")
+        result = report(path, "--break", where, args=["\u00e9t\u00e9"], env=environ(LC_ALL="C"))
+        self.assertEqual(result["program"], path)
+        self.assertEqual(values(result)["args"], ["\u00e9t\u00e9"])
+        done = cli("run", path, "--break", where, "--", "\u00e9t\u00e9", env=environ(PYTHONIOENCODING="ascii"))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn(r'args: Vec_Str = ["\xe9t\xe9"]', done.stdout)
+
+    def test_non_ascii_temp_directory_in_c_locale(self):
+        with tempfile.TemporaryDirectory(suffix="-café") as tmp:
+            result = report(binary("overflow"), env=environ(LC_ALL="C", TMPDIR=tmp))
+        self.assertEqual(result["status"], "trap")
+
+    def test_scripts_inside_the_program_do_not_run(self):
+        path = scratch("overflow") + "-scripted"
+        with open(path + ".section", "wb") as f:
+            f.write(b"\4inline\nimport sys; sys.stderr.write('script ran')\0")
+        subprocess.run(["objcopy", "--add-section", ".debug_gdb_scripts=%s.section" % path,
+                        binary("overflow"), path], check=True)
+        # Some systems build GDB to trust every directory.
+        gdb = path + ".gdb"
+        with open(gdb, "w") as f:
+            f.write('#!/bin/sh\nexec gdb -iex "set auto-load safe-path /" "$@"\n')
+        os.chmod(gdb, 0o755)
+        done = cli("run", path, env=environ(STOPFRAME_GDB=gdb))
+        self.assertIn("trap: integer_overflow", done.stdout)
+        self.assertNotIn("script ran", done.stderr)
 
 
 class Usage(unittest.TestCase):
@@ -114,12 +181,31 @@ class Usage(unittest.TestCase):
         self.assertTrue(os.path.isfile(source.removeprefix("source ")), source)
         self.assertEqual(guard, "set environment BLOOD_RT_GUARD=1")
 
+    def test_ascii_error_stream(self):
+        done = cli("run", "/no/such/café", env=environ(PYTHONIOENCODING="ascii"))
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("no such file", done.stderr)
+        self.assertNotIn("Traceback", done.stderr)
+
     def test_missing_program(self):
         self.assertRefused([(["run", "/no/such/program"], "no such file")])
 
     @unittest.skipIf(sys.platform == "win32", "Windows has no executable bit")
     def test_not_executable(self):
         self.assertRefused([(["run", os.path.join(FIXTURES, "values.blood")], "not executable")])
+
+    def test_bad_timeout(self):
+        self.assertRefused([(["run", sys.executable, "--timeout", "inf"], "timeout must be"),
+                            (["run", sys.executable, "--timeout", "nan"], "above zero")])
+
+    @unittest.skipIf(sys.platform == "win32", "Windows passes text, not bytes")
+    def test_undecodable_argument(self):
+        self.assertRefused([(["run", sys.executable, "--", b"\xff"], "cannot be encoded")])
+
+    @needs_gdb
+    def test_arguments_too_long_for_the_system(self):
+        self.assertRefused([(["run", binary("checks"), "--", "x" * 100000, "x" * 100000],
+                             "GDB could not run the program")])
 
     @needs_gdb
     def test_bad_breakpoints(self):
