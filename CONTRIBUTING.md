@@ -25,6 +25,8 @@ To run one test:
 python3 -m unittest discover -s tests -k test_moved_values
 ```
 
+On arm64 Linux you may see `blood build ... exited -11`. That is the compiler crashing, and the tests build the fixture again. A compile error is not retried.
+
 Tests find breakpoints by searching for source text (`line("values", "let t = sum(nums)")`), so you can add lines to a fixture, but the text a test looks for has to stay unique in the file.
 
 ## Where things are
