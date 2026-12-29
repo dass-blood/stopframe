@@ -7,7 +7,7 @@
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)](pyproject.toml)
 [![Blood 0.0.25](https://img.shields.io/badge/blood-0.0.25-b3202c)](https://github.com/anomalyco/blood/releases/tag/v0.0.25)
 
-# stopframe
+# <img src="assets/icon.png" width="36" height="36" align="absmiddle" alt=""> stopframe
 
 Runs a [Blood](https://github.com/anomalyco/blood) program under GDB, stops where it traps (or at a line you pick), and prints the backtrace with decoded locals. There is a JSON mode for scripts, and the same decoders load into interactive GDB as pretty-printers.
 
