@@ -47,6 +47,8 @@ Run it from the clone, symlink `bin/stopframe` into your `PATH`, or `pip install
 
 Documentation: <https://dass-blood.github.io/stopframe/>
 
+For a coding agent, `npx skills add dass-blood/stopframe` installs [`skills/stopframe/SKILL.md`](skills/stopframe/SKILL.md), a one-page reference for the commands, the JSON and the limits.
+
 ## Usage
 
 ```
