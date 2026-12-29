@@ -64,9 +64,9 @@ class GdbPrinters(unittest.TestCase):
 
 
 class Mcp(unittest.TestCase):
-    def talk(self, *messages):
-        text = "".join(m if isinstance(m, str) else json.dumps(m) + "\n" for m in messages)
-        done = subprocess.run(STOPFRAME + ["mcp"], input=text, capture_output=True, text=True, timeout=60)
+    def talk(self, *messages, env=None):
+        data = b"".join(m if isinstance(m, bytes) else json.dumps(m).encode() + b"\n" for m in messages)
+        done = subprocess.run(STOPFRAME + ["mcp"], input=data, capture_output=True, timeout=60, env=env)
         self.assertEqual(done.returncode, 0, done.stderr)
         return [json.loads(reply) for reply in done.stdout.splitlines()]
 
@@ -104,8 +104,39 @@ class Mcp(unittest.TestCase):
         self.assertTrue(missing["isError"])
         self.assertEqual(self.call("inspect_breakpoint", binary="x")["error"]["code"], -32602)
         self.assertEqual(self.call("nope")["error"]["code"], -32602)
-        replies = self.talk("not json\n", {"jsonrpc": "2.0", "id": 5, "method": "zap"})
+        replies = self.talk(b"not json\n", {"jsonrpc": "2.0", "id": 5, "method": "zap"})
         self.assertEqual([r["error"]["code"] for r in replies], [-32700, -32601])
+
+    def test_bad_input_does_not_end_the_session(self):
+        def call(**arguments):
+            return {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                    "params": {"name": "inspect_trap", "arguments": arguments}}
+
+        *replies, last = self.talk(
+            b"\xff\xfe\n",
+            b"[" * 200000 + b"\n",
+            b"[]\n",
+            call(binary="a\0b"),
+            call(binary="x", timeout=float("inf")),
+            call(binary="x", timeout=10 ** 400),
+            {"jsonrpc": "2.0", "id": 2, "method": "ping"})
+        self.assertEqual([r["error"]["code"] for r in replies if "error" in r],
+                         [-32700, -32700, -32600, -32602, -32602])
+        self.assertIn("NUL", replies[3]["result"]["content"][0]["text"])
+        self.assertEqual(last, {"jsonrpc": "2.0", "id": 2, "result": {}})
+
+    def test_batch(self):
+        ping = {"jsonrpc": "2.0", "id": 1, "method": "ping"}
+        note = {"jsonrpc": "2.0", "method": "notifications/initialized"}
+        replies, = self.talk([ping, note, dict(ping, id=2)], [note])
+        self.assertEqual([r["id"] for r in replies], [1, 2])
+
+    def test_input_is_utf8_in_any_locale(self):
+        message = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                   "params": {"name": "inspect_trap", "arguments": {"binary": "/no/caf\u00e9"}}}
+        reply, = self.talk(json.dumps(message, ensure_ascii=False).encode() + b"\n",
+                           env=environ(PYTHONIOENCODING="cp1252"))
+        self.assertEqual(reply["result"]["content"][0]["text"], "no such file: /no/caf\u00e9")
 
 
 if __name__ == "__main__":

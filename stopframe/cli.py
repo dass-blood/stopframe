@@ -198,7 +198,11 @@ def main(argv=None):
         return 0
     if options.command == "mcp":
         from . import mcp
-        return mcp.serve(sys.stdin, sys.stdout)
+        # Bytes, because MCP is UTF-8 whatever the locale or the platform says.
+        try:
+            return mcp.serve(sys.stdin.buffer, sys.stdout.buffer)
+        except KeyboardInterrupt:
+            return 130
     try:
         report = inspect(options.binary, program_args, options.breaks, options.timeout,
                          not options.no_guard, options.layout, options.max_items, options.max_bytes)
