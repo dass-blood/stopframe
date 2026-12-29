@@ -45,3 +45,7 @@ pub fn shapes(n: u64) -> u64 {
 pub fn main() -> u8 {
     if shapes(3) > 0 { 0 } else { 1 }
 }
+
+test "shapes fixture returns non-zero" {
+    assert shapes(3) > 0
+}
