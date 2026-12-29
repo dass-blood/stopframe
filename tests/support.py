@@ -23,17 +23,38 @@ needs_gdb = unittest.skipUnless(
     or (sys.platform == "linux" and BLOOD and shutil.which("gdb")),
     "needs Linux, gdb and blood")
 
+BUILD_ATTEMPTS = 4
+BUILD_TIMEOUT = 30
 _build_dir = None
 
 
 def _build(name):
-    # A store per fixture, so the builds can run side by side.
-    done = subprocess.run(
-        [BLOOD, "--db", os.path.join(_build_dir, name + ".store"), "build", name + ".main",
-         "--dev", "--symbols", "-o", os.path.join(_build_dir, name)],
-        cwd=FIXTURES, capture_output=True, text=True)
-    if done.returncode:
-        raise RuntimeError("building %s failed:\n%s%s" % (name, done.stdout, done.stderr))
+    """Build one fixture, trying again if the compiler crashes or hangs.
+
+    Blood 0.0.25 does that now and then on arm64 Linux, sometimes several times
+    in a row with the same cache. A compile error is final.
+    """
+    for attempt in range(BUILD_ATTEMPTS):
+        # A store per fixture, so the builds can run side by side.
+        store = os.path.join(_build_dir, "%s.store%d" % (name, attempt))
+        env = dict(os.environ)
+        if attempt:
+            env["XDG_CACHE_HOME"] = os.path.join(_build_dir, "%s.cache%d" % (name, attempt))
+        try:
+            done = subprocess.run(
+                [BLOOD, "--db", store, "build", name + ".main",
+                 "--dev", "--symbols", "-o", os.path.join(_build_dir, name)],
+                cwd=FIXTURES, env=env, capture_output=True, text=True, timeout=BUILD_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            problem = "hung for %d seconds" % BUILD_TIMEOUT
+        else:
+            if done.returncode == 0:
+                return
+            problem = "exited %d:\n%s%s" % (done.returncode, done.stdout, done.stderr)
+            if done.returncode > 0:
+                break
+        print("blood build %s %s" % (name, problem), file=sys.stderr)
+    raise RuntimeError("building %s failed: blood %s" % (name, problem))
 
 
 def binary(name):
