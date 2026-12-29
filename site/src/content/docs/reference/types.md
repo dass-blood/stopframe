@@ -17,6 +17,7 @@ For Blood 0.0.25, the decoder combines DWARF fields with the runtime layout. Eve
 | `Vec<T>` and `buf` | Array | Check layout, field offsets, length, capacity and backing memory |
 | `[T]` | Array | Slice pointer and length must be available |
 | `[T; N]` | Array | DWARF gives the fixed bounds |
+| Sequence of zero-size elements, such as `Vec<()>` | Unsupported unless empty | GDB cannot step through elements without a size |
 | Struct | Object keyed by field | A field can itself be unsupported |
 | Tuple | Array in field order | DWARF must expose the fields |
 | Fieldless enum | Variant name | The tag must match a named variant |

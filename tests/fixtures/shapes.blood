@@ -22,6 +22,7 @@ pub fn shapes(n: u64) -> u64 {
     let empty: str = ""
     let none: Vec<u64> = []
     let short = "x$n"
+    let units: Vec<()> = [(), ()]
     let boxed = Box.new<u64>(77)
     let table: Map<str, u64> = Map.new()
     table.insert("k", 9)
@@ -35,7 +36,7 @@ pub fn shapes(n: u64) -> u64 {
     let got = slices(given, job.name, pairs)
     let moved = consume(move given)
     let t = got + moved
-    let u = t + none.len() + empty.len() + short.len() + grid.len() + floats.len() + arr.len() + boxed.get()
+    let u = t + none.len() + empty.len() + short.len() + grid.len() + floats.len() + arr.len() + boxed.get() + units.len()
     let w = u + table.len() + job.tags.len() + pairs.len() + tup.0
     if byte > 1 && neg < 0 { return w }
     0

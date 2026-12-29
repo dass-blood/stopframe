@@ -34,7 +34,7 @@ Guard pages cost time and at least a page per block. Addresses can eventually be
 
 ## When to use --no-guard
 
-If the allocator changes the behaviour you need to observe, run `stopframe run ./values --break values.blood:30 --no-guard`. This skips setting the guard variable. Unset it in your shell first if you exported it yourself.
+If the allocator changes the behaviour you need to observe, run `stopframe run ./values --break values.blood:30 --no-guard`. This removes `BLOOD_RT_GUARD` from the program's environment, including a value you exported in your shell.
 
 With the normal allocator, stopframe recognises freed blocks still on the free list. Other unverified blocks may be shown. Check `warnings` for the count. Interactive printers also allow unverified blocks, without that report warning. Attaching GDB cannot change how the process allocated earlier blocks.
 

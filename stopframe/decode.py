@@ -100,7 +100,8 @@ def process_memory(layout):
     maps = None
     try:
         if inferior.connection is not None and inferior.connection.type == "native":
-            with open("/proc/%d/maps" % inferior.pid) as f:
+            # The paths in it are bytes in no particular encoding, and not needed.
+            with open("/proc/%d/maps" % inferior.pid, encoding="ascii", errors="replace") as f:
                 maps = memory.parse_maps(f.read())
     except OSError:
         pass
@@ -237,6 +238,8 @@ class Decoder:
             raise Unsupported("optimized out")
         addr, length = int(ptr), int(value["len"])
         size = ptr.type.strip_typedefs().target().sizeof
+        if length and not size:
+            raise Unsupported("%d elements of size zero" % length)
         if is_span(t):
             if length:
                 self._need_readable(addr, length * size)

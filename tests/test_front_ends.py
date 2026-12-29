@@ -6,10 +6,10 @@ import subprocess
 import tempfile
 import unittest
 
-from support import STOPFRAME, binary, cli, line, needs_gdb
+from support import STOPFRAME, binary, cli, environ, line, needs_gdb, other_stopframe
 
 
-def gdb_session(fixture, text, *commands):
+def gdb_session(fixture, text, *commands, env=None):
     init = cli("gdb-init").stdout
     with tempfile.NamedTemporaryFile("w", suffix=".gdb") as script:
         script.write(init)
@@ -18,7 +18,8 @@ def gdb_session(fixture, text, *commands):
                 "-ex", "break %s.blood:%d" % (fixture, line(fixture, text)), "-ex", "run"]
         for command in commands:
             argv += ["-ex", command]
-        return subprocess.run(argv + [binary(fixture)], capture_output=True, text=True, timeout=60).stdout
+        return subprocess.run(argv + [binary(fixture)], capture_output=True, text=True, timeout=60,
+                              env=env).stdout
 
 
 @needs_gdb
@@ -39,6 +40,23 @@ class GdbPrinters(unittest.TestCase):
         out = gdb_session("values", "let t = sum(nums)", "print nums", "next", "print nums")
         self.assertIn("$1 = Vec_u64 len=3 = {10, 20, 30}", out)
         self.assertIn("$2 = <unsupported: dropped: its memory has been freed>", out)
+
+    def test_elements_without_a_size(self):
+        out = gdb_session("shapes", "let got = slices(", "print units")
+        self.assertIn("$1 = <unsupported: 2 elements of size zero>", out)
+
+    def test_another_installed_stopframe_is_not_picked_up(self):
+        env = environ(PYTHONPATH=other_stopframe())
+        self.assertIn('small = "hello"', gdb_session("values", "let t = sum(nums)", "info locals", env=env))
+
+    def test_two_programs_in_one_session(self):
+        out = gdb_session("values", "let t = sum(nums)", "print nums", "set detach-on-fork off",
+                          "add-inferior -exec %s" % binary("churn"), "inferior 2",
+                          "break churn.blood:%d" % line("churn", "end + live.len()"), "run", "print live",
+                          "inferior 1", "print nums")
+        for want in ("$1 = Vec_u64 len=3 = {10, 20, 30}", "$2 = Vec_u64 len=3 = {7, 8, 9}",
+                     "$3 = Vec_u64 len=3 = {10, 20, 30}"):
+            self.assertIn(want, out)
 
     def test_print_elements_is_respected(self):
         out = gdb_session("churn", "end + live.len()", "set print elements 4", "print big")

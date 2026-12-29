@@ -61,14 +61,14 @@ The program stops at the first of: a trap, a breakpoint, a fatal signal, the tim
 | `--json` | Print the report as JSON. |
 | `--timeout SEC` | Interrupt the program and report where it was. |
 | `--max-items N`, `--max-bytes N` | How much of a sequence (32) or string (512) to show. |
-| `--no-guard` | Keep the normal allocator. See [stale values](#stale-values). |
+| `--no-guard` | Keep the normal allocator, even if `BLOOD_RT_GUARD` is set in your shell. See [stale values](#stale-values). |
 | `--layout VERSION` | Assume a Blood version when the runtime is not recognised. |
 
 The exit code is 0 whenever there is a report, whatever the program did, and 2 when stopframe could not run it.
 
 ### JSON
 
-`status` is `trap`, `breakpoint`, `signal`, `timeout`, `exited` or `killed`. Trimmed:
+`status` is `trap`, `breakpoint`, `signal`, `timeout`, `exited`, `killed`, or `stopped` for a stop that fits none of these. Trimmed:
 
 ```json
 {

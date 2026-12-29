@@ -11,7 +11,7 @@ from . import decode, layouts
 
 _versions = {}
 _forced = None
-_memory = None
+_memory = None  # (pid, Memory)
 
 
 def _forget_memory(_event=None):
@@ -36,10 +36,11 @@ def _objfile_layout(filename):
 
 def _decoder(layout):
     global _memory
-    if _memory is None:
-        _memory = decode.process_memory(layout or layouts.LAYOUTS[layouts.DEFAULT])
+    pid = gdb.selected_inferior().pid
+    if _memory is None or _memory[0] != pid:
+        _memory = pid, decode.process_memory(layout or layouts.LAYOUTS[layouts.DEFAULT])
     limit = gdb.parameter("print elements") or 1 << 20
-    return decode.Decoder(layout, _memory, max_items=limit, max_bytes=limit)
+    return decode.Decoder(layout, _memory[1], max_items=limit, max_bytes=limit)
 
 
 class _Note:

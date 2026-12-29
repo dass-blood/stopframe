@@ -89,8 +89,21 @@ def cli(*args, **kwargs):
     return subprocess.run(STOPFRAME + list(args), capture_output=True, text=True, timeout=60, **kwargs)
 
 
-def report(path, *options, args=()):
-    done = cli("run", path, "--json", *options, "--", *args)
+def environ(**changes):
+    return dict(os.environ, **changes)
+
+
+def other_stopframe():
+    """A directory with an unrelated package of the same name, for PYTHONPATH."""
+    path = scratch("other_stopframe")
+    os.makedirs(os.path.join(path, "stopframe"), exist_ok=True)
+    with open(os.path.join(path, "stopframe", "__init__.py"), "w") as f:
+        f.write("raise RuntimeError('wrong package')\n")
+    return path
+
+
+def report(path, *options, args=(), **kwargs):
+    done = cli("run", path, "--json", *options, "--", *args, **kwargs)
     if done.returncode:
         raise AssertionError("stopframe exited %d: %s" % (done.returncode, done.stderr))
     return json.loads(done.stdout)

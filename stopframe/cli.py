@@ -8,12 +8,16 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 
 from . import __version__, layouts
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 GDB_INIT = os.path.join(HERE, "gdb_init.py")
 DRIVER = os.path.join(HERE, "driver.py")
+# The driver interrupts the program itself; the extra time is for a hung GDB.
+GRACE = 20
+MAX_TIMEOUT = threading.TIMEOUT_MAX - GRACE
 
 
 class Error(Exception):
@@ -26,6 +30,8 @@ def inspect(binary, args=(), breaks=(), timeout=None, guard=True, layout=None,
 
     The program's stdout and stderr go to `output` (default: our stderr).
     """
+    for text in (binary, *args, *breaks):
+        check_text(text)
     path = os.path.realpath(binary)
     if not os.path.isfile(path):
         raise Error("no such file: %s" % binary)
@@ -34,9 +40,19 @@ def inspect(binary, args=(), breaks=(), timeout=None, guard=True, layout=None,
     for spec in breaks:
         if not re.fullmatch(r".+:[1-9][0-9]*", spec):
             raise Error("breakpoint must be file:line, got %r" % spec)
+    if timeout is not None and not 0 < timeout <= MAX_TIMEOUT:
+        raise Error("timeout must be above zero and at most %d seconds" % MAX_TIMEOUT)
     gdb = shutil.which(os.environ.get("STOPFRAME_GDB", "gdb"))
     if gdb is None:
         raise Error("gdb not found on PATH")
+    # Here rather than in the driver, whose Python cannot open every path when
+    # the locale is C.
+    try:
+        found, how = layouts.identify_file(path)
+    except OSError as e:
+        raise Error("cannot read %s: %s" % (binary, e.strerror)) from None
+    if layout:
+        found, how = layout, "forced"
     with tempfile.TemporaryDirectory(prefix="stopframe-") as tmp:
         request = {
             "binary": path,
@@ -44,30 +60,49 @@ def inspect(binary, args=(), breaks=(), timeout=None, guard=True, layout=None,
             "breaks": list(breaks),
             "timeout": timeout,
             "guard": guard,
-            "layout": layout,
+            "layout": found,
+            "layout_match": how,
             "max_items": max_items,
             "max_bytes": max_bytes,
             "out": os.path.join(tmp, "report.json"),
         }
+        # A file, because one command-line word is limited to 128 KB on Linux.
+        request_file = os.path.join(tmp, "request.json")
+        with open(request_file, "w") as f:
+            json.dump(request, f)
         command = [gdb, "-nx", "-q", "-batch-silent",
-                   "-ex", "python STOPFRAME_REQUEST = %r" % request,
+                   # Scripts embedded in the program must not run in GDB.
+                   "-iex", "set auto-load off",
+                   # What GDB encodes arguments with. Otherwise it follows the
+                   # locale, and C has no accents.
+                   "-iex", "set host-charset %s" % sys.getfilesystemencoding().upper(),
+                   "-ex", "python STOPFRAME_REQUEST = %a" % request_file,
                    "-x", DRIVER, path]
         try:
-            # The driver interrupts the program itself; the extra time here is
-            # for a GDB that has hung.
             done = subprocess.run(command, stdin=stdin, stdout=output or sys.stderr,
                                   stderr=output or sys.stderr,
-                                  timeout=timeout + 20 if timeout else None)
+                                  timeout=timeout + GRACE if timeout else None)
         except subprocess.TimeoutExpired:
             raise Error("GDB did not answer after the timeout") from None
         try:
             with open(request["out"]) as f:
                 report = json.load(f)
         except (OSError, ValueError):
-            raise Error("GDB exited with %d and left no report" % done.returncode) from None
+            raise Error("GDB exited with %d and left no report; it needs Python support"
+                        % done.returncode) from None
     if "error" in report:
         raise Error(report["error"])
     return report
+
+
+def check_text(text):
+    """Refuse what GDB cannot pass on: NUL, and bytes the locale cannot decode."""
+    try:
+        text.encode(sys.getfilesystemencoding())
+    except UnicodeEncodeError:
+        raise Error("cannot be encoded: %a" % text) from None
+    if "\0" in text:
+        raise Error("contains a NUL character: %a" % text)
 
 
 def headline(report):
@@ -175,5 +210,7 @@ def main(argv=None):
     if options.json:
         print(json.dumps(report, indent=2))
     else:
+        if hasattr(sys.stdout, "reconfigure"):
+            sys.stdout.reconfigure(errors="backslashreplace")
         print(render(report))
     return 0

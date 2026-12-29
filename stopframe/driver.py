@@ -1,6 +1,7 @@
 """Runs inside GDB: start the program, wait for the first stop, write a report.
 
-cli.py sets STOPFRAME_REQUEST in GDB's Python before sourcing this file.
+cli.py sets STOPFRAME_REQUEST, the path of a JSON file, in GDB's Python before
+sourcing this one.
 """
 
 import json
@@ -10,12 +11,18 @@ import shlex
 import signal
 import sys
 import threading
+import traceback
 
 import gdb
 
-sys.path.append(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+# First, so that another installed stopframe cannot take the name, and only for
+# this import, so that nothing next to the package shadows a standard module.
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+import stopframe  # noqa: E402, F401
 
-from stopframe import decode, layouts
+del sys.path[0]
+
+from stopframe import decode, layouts  # noqa: E402
 
 SETTINGS = (
     "set pagination off",
@@ -48,6 +55,7 @@ class Run:
         self.stop = None
         self.exit_code = None
         self.pid = 0
+        self.started = threading.Event()
         self.timed_out = False
         self.traps = {}
         self.breaks = {}
@@ -58,9 +66,7 @@ class Run:
                 gdb.execute(line, to_string=True)
             except gdb.error:
                 pass  # older GDB without this setting
-        self.layout_version, how = layouts.identify_file(self.request["binary"])
-        if self.request["layout"]:
-            self.layout_version, how = self.request["layout"], "forced"
+        self.layout_version, how = self.request["layout"], self.request["layout_match"]
         self.layout_how = how
         self.layout = layouts.LAYOUTS.get(self.layout_version)
         if how == "absent":
@@ -105,6 +111,12 @@ class Run:
             gdb.execute("set args " + shlex.join(self.request["args"]))
         if self.request["guard"]:
             gdb.execute("set environment BLOOD_RT_GUARD=1")
+        else:
+            gdb.execute("unset environment BLOOD_RT_GUARD")
+        # GDB starts the program through $SHELL, whose startup files can print,
+        # change the environment or refuse. The program's own copy of the
+        # variable was taken when GDB started and keeps its value.
+        os.environ["SHELL"] = "/bin/sh"
         gdb.events.stop.connect(self.on_stop)
         gdb.events.exited.connect(self.on_exit)
         gdb.events.new_objfile.connect(self.on_objfile)
@@ -129,12 +141,18 @@ class Run:
 
     def on_objfile(self, _event):
         self.pid = gdb.selected_inferior().pid
+        if self.pid:
+            self.started.set()
 
     def on_timeout(self):
-        # Runs on its own thread, so no gdb calls here.
+        # Runs on its own thread, so no gdb calls here. A short timeout can end
+        # before the program has a pid.
+        self.started.wait()
         self.timed_out = True
-        if self.pid:
+        try:
             os.kill(self.pid, signal.SIGINT)
+        except ProcessLookupError:
+            pass  # it has just exited
 
     def report(self):
         report = {
@@ -251,7 +269,10 @@ def describe_frame(frame, index):
 
 def source_line(frame, line):
     path = frame.find_sal().symtab.fullname()
-    return linecache.getline(path, line).strip() or None
+    try:
+        return linecache.getline(path, line).strip() or None
+    except UnicodeEncodeError:  # a path the locale cannot spell
+        return None
 
 
 def local_values(frame, decoder):
@@ -299,10 +320,14 @@ def main(request):
         result = Run(request).execute()
     except Failure as e:
         result = {"error": str(e)}
+    except Exception as e:
+        traceback.print_exc()
+        result = {"error": "the GDB driver failed: %s: %s" % (type(e).__name__, e)}
     with open(request["out"], "w") as f:
         json.dump(result, f)
     if gdb.selected_inferior().pid:
         gdb.execute("kill", to_string=True)
 
 
-main(STOPFRAME_REQUEST)  # noqa: F821
+with open(STOPFRAME_REQUEST) as request_file:  # noqa: F821
+    main(json.load(request_file))
