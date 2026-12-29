@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Documentation
+    url: https://dass-blood.github.io/stopframe/
+    about: Usage, the JSON format and the known limits.
+  - name: Security problem
+    url: https://github.com/dass-blood/stopframe/security/policy
+    about: Please report these privately.

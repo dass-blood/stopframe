@@ -1,0 +1,24 @@
+name: Feature request
+description: A type to decode, a Blood version to support, or something new
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The debugging situation you were in, and where stopframe fell short.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+      description: Example output is ideal. For a new type or Blood version, include a small program that uses it.
+    validations:
+      required: false
+  - type: textarea
+    id: now
+    attributes:
+      label: What do you do today?
+    validations:
+      required: false

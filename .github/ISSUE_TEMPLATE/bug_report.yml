@@ -1,0 +1,56 @@
+name: Bug report
+description: A wrong value, a missed trap, a crash, or anything else that is off
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you ran, what you got, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: program
+    attributes:
+      label: Blood program
+      description: The smallest source that shows it, and how you built it.
+      placeholder: |
+        blood build demo.main --dev --symbols -o demo
+    validations:
+      required: false
+  - type: textarea
+    id: report
+    attributes:
+      label: Report
+      description: Output of `stopframe run <binary> --json`, or the GDB session. It includes local variables and arguments, so remove anything private.
+      render: text
+    validations:
+      required: false
+  - type: input
+    id: stopframe
+    attributes:
+      label: stopframe version
+      placeholder: stopframe --version
+    validations:
+      required: true
+  - type: input
+    id: blood
+    attributes:
+      label: Blood version
+      placeholder: blood --version
+    validations:
+      required: true
+  - type: input
+    id: gdb
+    attributes:
+      label: GDB version
+      placeholder: gdb --version
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: OS and architecture
+      placeholder: Ubuntu 24.04, x86_64
+    validations:
+      required: true
