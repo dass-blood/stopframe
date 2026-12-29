@@ -1,18 +1,34 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "stopframe"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Trap post-mortems and GDB pretty-printers for the Blood programming language"
 readme = "README.md"
-requires-python = ">=3.8"
-license = { file = "LICENSE" }
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "Jacer Omri" }]
+
+[project.urls]
+Documentation = "https://dass-blood.github.io/stopframe/"
+Source = "https://github.com/dass-blood/stopframe"
+Issues = "https://github.com/dass-blood/stopframe/issues"
 
 [project.scripts]
 stopframe = "stopframe.cli:main"
 
 [tool.setuptools]
 packages = ["stopframe"]
+
+[tool.setuptools.dynamic]
+version = { attr = "stopframe.__version__" }
+
+[tool.ruff]
+line-length = 112
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W"]
