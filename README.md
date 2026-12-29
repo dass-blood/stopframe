@@ -1,3 +1,12 @@
+![stopframe: inspect traps and decoded locals](assets/banner.png)
+
+[![CI](https://github.com/dass-blood/stopframe/actions/workflows/ci.yml/badge.svg)](https://github.com/dass-blood/stopframe/actions/workflows/ci.yml)
+[![Docs](https://img.shields.io/badge/docs-online-blue)](https://dass-blood.github.io/stopframe/)
+[![Release](https://img.shields.io/github/v/release/dass-blood/stopframe?display_name=tag)](https://github.com/dass-blood/stopframe/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)](pyproject.toml)
+[![Blood 0.0.25](https://img.shields.io/badge/blood-0.0.25-b3202c)](https://github.com/anomalyco/blood/releases/tag/v0.0.25)
+
 # stopframe
 
 Runs a [Blood](https://github.com/anomalyco/blood) program under GDB, stops where it traps (or at a line you pick), and prints the backtrace with decoded locals. There is a JSON mode for scripts, and the same decoders load into interactive GDB as pretty-printers.
@@ -23,7 +32,7 @@ trap: integer_overflow
 #4 main  0x555555573aea
 ```
 
-Tested with Blood 0.0.25 on x86_64 Linux, GDB 18.1 and Python 3.14. Older GDBs may work but I have not tried them.
+Tested with Blood 0.0.25 on x86_64 and arm64 Linux, with GDB 15.1, 17.1 and 18.1. Older GDBs may work but I have not tried them.
 
 ## Install
 
@@ -34,7 +43,9 @@ git clone https://github.com/dass-blood/stopframe
 stopframe/bin/stopframe --version
 ```
 
-Run it from the clone, symlink `bin/stopframe` into your `PATH`, or `pip install ./stopframe`.
+Run it from the clone, symlink `bin/stopframe` into your `PATH`, or `pip install ./stopframe`. Tagged versions also come as a wheel and as an archive per platform on the [releases page](https://github.com/dass-blood/stopframe/releases). Unpack one and run `bin/stopframe`. It needs Python 3.10 or later.
+
+Documentation: <https://dass-blood.github.io/stopframe/>
 
 ## Usage
 
@@ -144,7 +155,8 @@ The limits of this:
 
 ## Other limits
 
-- x86_64 Linux only. macOS and Windows are untested. The liveness check needs `/proc`, so it will not work on either.
+- Linux only, on x86_64 and arm64. On macOS and Windows the command starts and CI runs the tests that need no debugger, but debugging a program there is untested. The liveness check needs `/proc`, so it will not work on either.
+- On arm64 Linux, `blood build` 0.0.25 itself crashes or hangs now and then. Running it again helps, if need be with an empty `XDG_CACHE_HOME`.
 - Use `--dev --symbols`. `--release --symbols` works, but expect optimised-out values and breakpoints that slide to a later line.
 - Only the thread that stopped is shown.
 - If a line has no code, GDB moves the breakpoint to the next one that does. Compare `breakpoint` (what you asked for) with `location`.
@@ -156,7 +168,9 @@ The limits of this:
 PATH=/path/to/blood/bin:$PATH python3 -m unittest discover -s tests
 ```
 
-This compiles the programs in `tests/fixtures` and runs stopframe on them, so it needs `blood` 0.0.25 and `gdb`. To add a Blood version, add a row to `stopframe/layouts.py` and see what fails.
+This compiles the programs in `tests/fixtures` and runs stopframe on them, so it needs `blood` 0.0.25 and `gdb`. Without them, or outside Linux, only the tests that do not need a debugger run.
+
+[CONTRIBUTING.md](CONTRIBUTING.md) covers the rest, including how to add a Blood version.
 
 ## License
 
