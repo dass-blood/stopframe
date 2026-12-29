@@ -14,14 +14,21 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Named explicitly, bash also runs with pipefail.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   lint:
     name: Lint
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
       - run: python -m pip install ruff==0.17.8
@@ -43,18 +50,19 @@ jobs:
           - { os: macos-latest, target: macos-arm64 }
           - { os: windows-latest, target: windows-x86_64 }
           - { os: windows-11-arm, target: windows-arm64 }
-    defaults:
-      run:
-        shell: bash
+    env:
+      TARGET: ${{ matrix.target }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
       - run: python -m unittest discover -s tests -v
-      - run: python tools/archive.py build ${{ matrix.target }}
+      - run: python tools/archive.py build "$TARGET"
       - run: python tools/archive.py check dist/stopframe-*
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: archive-${{ matrix.target }}
           path: dist/
@@ -77,17 +85,20 @@ jobs:
     env:
       BLOOD_VERSION: 0.0.25
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Install GDB and Clang
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends gdb clang lld
-          gdb --version | head -1
+          gdb --version
       - name: Install Blood
         env:
+          ARCH: ${{ matrix.arch }}
           SHA256: ${{ matrix.sha256 }}
         run: |
-          archive="blood-$BLOOD_VERSION-linux-${{ matrix.arch }}.tar.gz"
+          archive="blood-$BLOOD_VERSION-linux-$ARCH.tar.gz"
           cd "$RUNNER_TEMP"
           curl -fsSL --retry 3 -O "https://github.com/anomalyco/blood/releases/download/v$BLOOD_VERSION/$archive"
           echo "$SHA256  $archive" | sha256sum -c -
@@ -106,15 +117,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # The oldest Python we support.
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.10"
       - run: python -m unittest discover -s tests
-      - run: python -m pip install build twine
+      - run: python -m pip install build==1.6.1 twine==7.0.0
       - run: python -m build
       - run: python -m twine check --strict dist/*
+      - name: Check that the sdist holds nothing but the package and its tests
+        run: |
+          tar -tzf dist/*.tar.gz | tee files.txt
+          ! grep -vE '^[^/]+/($|[^/]+$|(bin|stopframe|stopframe\.egg-info|tests)/)' files.txt
       - name: Try the wheel in a clean environment
         run: |
           python -m venv "$RUNNER_TEMP/venv"
@@ -123,7 +140,7 @@ jobs:
           venv/bin/stopframe --version
           venv/bin/stopframe gdb-init | tee init.gdb
           test -f "$(sed -n 's/^source //p' init.gdb)"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: python-dist
           path: dist/
