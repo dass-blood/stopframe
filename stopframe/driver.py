@@ -55,7 +55,9 @@ class Run:
         self.stop = None
         self.exit_code = None
         self.pid = 0
+        self.has_pid = threading.Event()
         self.started = threading.Event()
+        self.timer_lock = threading.Lock()
         self.timed_out = False
         self.traps = {}
         self.breaks = {}
@@ -119,7 +121,9 @@ class Run:
         os.environ["SHELL"] = "/bin/sh"
         gdb.events.stop.connect(self.on_stop)
         gdb.events.exited.connect(self.on_exit)
-        gdb.events.new_objfile.connect(self.on_objfile)
+        gdb.events.new_objfile.connect(self.on_started)
+        # A statically linked program may load no further object files.
+        gdb.events.new_thread.connect(self.on_thread)
         timer = None
         if self.request["timeout"]:
             timer = threading.Timer(self.request["timeout"], self.on_timeout)
@@ -132,6 +136,13 @@ class Run:
         finally:
             if timer:
                 timer.cancel()
+                # cancel() cannot stop an already running callback. Wake it
+                # even if startup failed before GDB reported a process.
+                with self.timer_lock:
+                    self.pid = 0
+                    self.has_pid.set()
+                    self.started.set()
+                timer.join()
 
     def on_stop(self, event):
         self.stop = event
@@ -139,20 +150,32 @@ class Run:
     def on_exit(self, event):
         self.exit_code = getattr(event, "exit_code", None)
 
-    def on_objfile(self, _event):
-        self.pid = gdb.selected_inferior().pid
+    def on_thread(self, _event):
+        pid = gdb.selected_inferior().pid
+        if pid:
+            self.pid = pid
+            self.has_pid.set()
+
+    def on_started(self, event):
+        self.on_thread(event)
         if self.pid:
             self.started.set()
 
     def on_timeout(self):
         # Runs on its own thread, so no gdb calls here. A short timeout can end
         # before the program has a pid.
-        self.started.wait()
-        self.timed_out = True
-        try:
-            os.kill(self.pid, signal.SIGINT)
-        except ProcessLookupError:
-            pass  # it has just exited
+        self.has_pid.wait()
+        # new_thread can fire while GDB is still in the startup shell.
+        # Prefer the loader event, with a bounded wait for static programs.
+        self.started.wait(0.25)
+        with self.timer_lock:
+            if not self.pid:
+                return
+            try:
+                os.kill(self.pid, signal.SIGINT)
+                self.timed_out = True
+            except ProcessLookupError:
+                pass  # it has just exited
 
     def report(self):
         report = {
@@ -323,7 +346,9 @@ def main(request):
     except Exception as e:
         traceback.print_exc()
         result = {"error": "the GDB driver failed: %s: %s" % (type(e).__name__, e)}
-    with open(request["out"], "w") as f:
+    folder = os.path.dirname(STOPFRAME_REQUEST)  # noqa: F821
+    name = request["out"].encode("ascii") if isinstance(folder, bytes) else request["out"]
+    with open(os.path.join(folder, name), "w") as f:
         json.dump(result, f)
     if gdb.selected_inferior().pid:
         gdb.execute("kill", to_string=True)

@@ -64,12 +64,16 @@ def inspect(binary, args=(), breaks=(), timeout=None, guard=True, layout=None,
             "layout_match": how,
             "max_items": max_items,
             "max_bytes": max_bytes,
-            "out": os.path.join(tmp, "report.json"),
+            "out": "report.json",
         }
         # A file, because one command-line word is limited to 128 KB on Linux.
         request_file = os.path.join(tmp, "request.json")
         with open(request_file, "w") as f:
             json.dump(request, f)
+        # GDB's embedded Python can have an ASCII filesystem encoding even
+        # when this process uses UTF-8. Preserve the actual POSIX path bytes.
+        if os.name == "posix":
+            request_file = os.fsencode(request_file)
         command = [gdb, "-nx", "-q", "-batch-silent",
                    # Scripts embedded in the program must not run in GDB.
                    "-iex", "set auto-load off",
@@ -85,7 +89,7 @@ def inspect(binary, args=(), breaks=(), timeout=None, guard=True, layout=None,
         except subprocess.TimeoutExpired:
             raise Error("GDB did not answer after the timeout") from None
         try:
-            with open(request["out"]) as f:
+            with open(os.path.join(tmp, request["out"])) as f:
                 report = json.load(f)
         except (OSError, ValueError):
             raise Error("GDB exited with %d and left no report; it needs Python support"
@@ -191,6 +195,9 @@ def main(argv=None):
     if "--" in argv:
         cut = argv.index("--")
         argv, program_args = argv[:cut], argv[cut + 1:]
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="backslashreplace")
     options = build_parser().parse_args(argv)
     if options.command == "gdb-init":
         print("source %s" % GDB_INIT)
@@ -214,7 +221,5 @@ def main(argv=None):
     if options.json:
         print(json.dumps(report, indent=2))
     else:
-        if hasattr(sys.stdout, "reconfigure"):
-            sys.stdout.reconfigure(errors="backslashreplace")
         print(render(report))
     return 0

@@ -4,6 +4,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 
 from support import (FIXTURES, binary, cli, environ, line, needs_gdb, other_stopframe, report, scratch,
@@ -96,6 +97,15 @@ class OtherEndings(unittest.TestCase):
                 result = report(binary("checks"), "--timeout", seconds, args=["spin"])
                 self.assertEqual(result["status"], "timeout")
 
+    @unittest.skipUnless(shutil.which("cc"), "needs a C compiler")
+    def test_static_binary_timeout(self):
+        path = scratch("checks") + "-static"
+        build = subprocess.run(["cc", "-static", "-nostdlib", "-x", "c", "-", "-o", path],
+                               input=b"void _start(void) { for (;;) {} }", capture_output=True)
+        if build.returncode:
+            self.skipTest("compiler does not support static executables")
+        self.assertEqual(report(path, "--timeout", "0.2")["status"], "timeout")
+
     def test_stripped_binary_says_so(self):
         path = scratch("overflow")
         shutil.copy(binary("overflow"), path)
@@ -135,6 +145,11 @@ class Surroundings(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn(r'args: Vec_Str = ["\xe9t\xe9"]', done.stdout)
 
+    def test_non_ascii_temp_directory_in_c_locale(self):
+        with tempfile.TemporaryDirectory(suffix="-café") as tmp:
+            result = report(binary("overflow"), env=environ(LC_ALL="C", TMPDIR=tmp))
+        self.assertEqual(result["status"], "trap")
+
     def test_scripts_inside_the_program_do_not_run(self):
         path = scratch("overflow") + "-scripted"
         with open(path + ".section", "wb") as f:
@@ -165,6 +180,12 @@ class Usage(unittest.TestCase):
         source, guard = cli("gdb-init").stdout.splitlines()
         self.assertTrue(os.path.isfile(source.removeprefix("source ")), source)
         self.assertEqual(guard, "set environment BLOOD_RT_GUARD=1")
+
+    def test_ascii_error_stream(self):
+        done = cli("run", "/no/such/café", env=environ(PYTHONIOENCODING="ascii"))
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("no such file", done.stderr)
+        self.assertNotIn("Traceback", done.stderr)
 
     def test_missing_program(self):
         self.assertRefused([(["run", "/no/such/program"], "no such file")])

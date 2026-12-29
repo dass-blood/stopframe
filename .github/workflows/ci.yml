@@ -131,7 +131,7 @@ jobs:
       - name: Check that the sdist holds nothing but the package and its tests
         run: |
           tar -tzf dist/*.tar.gz | tee files.txt
-          ! grep -vE '^[^/]+/($|[^/]+$|(bin|stopframe|stopframe\.egg-info|tests)/)' files.txt
+          ! grep -vE '^[^/]+/($|[^/]+$|(bin|stopframe|stopframe\.egg-info)/|tests/(.*/|.*\.(py|blood))?$)' files.txt
       - name: Try the wheel in a clean environment
         run: |
           python -m venv "$RUNNER_TEMP/venv"

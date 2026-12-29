@@ -1,10 +1,12 @@
 """The interactive GDB printers and the MCP server."""
 
+import io
 import json
 import os
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 from support import STOPFRAME, binary, cli, environ, line, needs_gdb, other_stopframe
 
@@ -74,6 +76,17 @@ class Mcp(unittest.TestCase):
         reply, = self.talk({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
                             "params": {"name": name, "arguments": arguments}})
         return reply
+
+    def test_internal_error_does_not_end_the_session(self):
+        from stopframe import mcp
+        requests = io.BytesIO(b'{"id":1,"method":"tools/call"}\n{"id":2,"method":"ping"}\n')
+        output = io.BytesIO()
+        with (mock.patch.object(mcp, "call_tool", side_effect=RuntimeError),
+              mock.patch("sys.stderr", io.StringIO())):
+            mcp.serve(requests, output)
+        error, ping = map(json.loads, output.getvalue().splitlines())
+        self.assertEqual(error["error"]["code"], -32603)
+        self.assertEqual(ping["result"], {})
 
     def test_handshake(self):
         first, second = self.talk(
