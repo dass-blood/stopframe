@@ -7,12 +7,21 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import unittest
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FIXTURES = os.path.join(ROOT, "tests", "fixtures")
+sys.path.insert(0, ROOT)
 STOPFRAME = [sys.executable, os.path.join(ROOT, "bin", "stopframe")]
 BLOOD = os.environ.get("BLOOD") or shutil.which("blood")
+
+# Most tests debug a real program. Without the tools for that they are skipped;
+# STOPFRAME_FULL=1 runs them regardless, so CI cannot pass by skipping.
+needs_gdb = unittest.skipUnless(
+    os.environ.get("STOPFRAME_FULL")
+    or (sys.platform == "linux" and BLOOD and shutil.which("gdb")),
+    "needs Linux, gdb and blood")
 
 _build_dir = None
 

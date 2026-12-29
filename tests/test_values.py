@@ -4,11 +4,12 @@ import shutil
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 
-from support import binary, line, report, scratch, stop_at, values
+from support import binary, line, needs_gdb, report, scratch, stop_at, values
 
 FREED = "dropped: its memory has been freed"
 
 
+@needs_gdb
 class Values(unittest.TestCase):
     def assertUnsupported(self, value, reason):
         self.assertIsInstance(value, dict)
@@ -72,6 +73,7 @@ class Values(unittest.TestCase):
         self.assertEqual(got["small"], "hello")
 
 
+@needs_gdb
 class StaleValues(unittest.TestCase):
     """Blood frees an owner after its last use; DWARF still lists the name."""
 
@@ -126,6 +128,7 @@ class StaleValues(unittest.TestCase):
                         self.assertUnsupported(value, FREED)
 
 
+@needs_gdb
 class UnknownRuntime(unittest.TestCase):
     def test_strings_are_refused_until_a_layout_is_forced(self):
         path = scratch("values")

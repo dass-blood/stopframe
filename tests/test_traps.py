@@ -3,11 +3,15 @@
 import os
 import shutil
 import subprocess
+import sys
 import unittest
 
-from support import binary, cli, line, report, scratch, values
+from support import FIXTURES, binary, cli, line, needs_gdb, report, scratch, values
+
+from stopframe import __version__
 
 
+@needs_gdb
 class Traps(unittest.TestCase):
     def assertStopsAt(self, result, fixture, text, function):
         where = result["location"]
@@ -62,6 +66,7 @@ class Traps(unittest.TestCase):
         self.assertEqual(result["status"], "trap")
 
 
+@needs_gdb
 class OtherEndings(unittest.TestCase):
     def test_clean_exit(self):
         result = report(binary("values"))
@@ -95,20 +100,36 @@ class OtherEndings(unittest.TestCase):
 
 
 class Usage(unittest.TestCase):
-    def test_errors_exit_2(self):
-        for args, message in (
-            (["run", "/no/such/program"], "no such file"),
-            (["run", os.path.abspath(__file__)], "not executable"),
-            (["run", binary("values"), "--break", "values.blood"], "file:line"),
-            (["run", binary("values"), "--break", "nope.blood:3"], "cannot break at nope.blood:3"),
-            (["run", binary("values"), "--break", "values.blood:9999"], "cannot break at"),
-        ):
+    def assertRefused(self, cases):
+        for args, message in cases:
             with self.subTest(message):
                 done = cli(*args)
                 self.assertEqual(done.returncode, 2)
                 self.assertIn(message, done.stderr)
                 self.assertEqual(done.stdout, "")
 
+    def test_version_and_gdb_init(self):
+        self.assertEqual(cli("--version").stdout, "stopframe %s\n" % __version__)
+        source, guard = cli("gdb-init").stdout.splitlines()
+        self.assertTrue(os.path.isfile(source.removeprefix("source ")), source)
+        self.assertEqual(guard, "set environment BLOOD_RT_GUARD=1")
+
+    def test_missing_program(self):
+        self.assertRefused([(["run", "/no/such/program"], "no such file")])
+
+    @unittest.skipIf(sys.platform == "win32", "Windows has no executable bit")
+    def test_not_executable(self):
+        self.assertRefused([(["run", os.path.join(FIXTURES, "values.blood")], "not executable")])
+
+    @needs_gdb
+    def test_bad_breakpoints(self):
+        self.assertRefused([
+            (["run", binary("values"), "--break", "values.blood"], "file:line"),
+            (["run", binary("values"), "--break", "nope.blood:3"], "cannot break at nope.blood:3"),
+            (["run", binary("values"), "--break", "values.blood:9999"], "cannot break at"),
+        ])
+
+    @needs_gdb
     def test_text_report(self):
         done = cli("run", binary("bounds"))
         self.assertEqual(done.returncode, 0)

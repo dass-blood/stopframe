@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 import unittest
 
-from support import STOPFRAME, binary, cli, line
+from support import STOPFRAME, binary, cli, line, needs_gdb
 
 
 def gdb_session(fixture, text, *commands):
@@ -21,6 +21,7 @@ def gdb_session(fixture, text, *commands):
         return subprocess.run(argv + [binary(fixture)], capture_output=True, text=True, timeout=60).stdout
 
 
+@needs_gdb
 class GdbPrinters(unittest.TestCase):
     def test_live_values(self):
         out = gdb_session("values", "let t = sum(nums)", "info locals")
@@ -64,12 +65,14 @@ class Mcp(unittest.TestCase):
         self.assertEqual(first["result"]["protocolVersion"], "2025-03-26")
         self.assertEqual([t["name"] for t in second["result"]["tools"]], ["inspect_trap", "inspect_breakpoint"])
 
+    @needs_gdb
     def test_inspect_trap(self):
         result = self.call("inspect_trap", binary=binary("bounds"))["result"]
         self.assertFalse(result["isError"])
         found = json.loads(result["content"][0]["text"])
         self.assertEqual((found["trap"]["kind"], found["trap"]["index"]), ("bounds_check", 7))
 
+    @needs_gdb
     def test_inspect_breakpoint(self):
         where = "values.blood:%d" % line("values", "let t = sum(nums)")
         result = self.call("inspect_breakpoint", binary=binary("values"), location=where)["result"]
