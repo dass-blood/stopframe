@@ -4,3 +4,6 @@ __pycache__/
 *.egg-info/
 dist/
 .blood/
+# The docs build the example programs next to their source.
+tests/fixtures/*
+!tests/fixtures/*.blood
