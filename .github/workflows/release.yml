@@ -1,0 +1,66 @@
+name: Release
+
+# Push a v* tag to publish. Running this by hand on a branch only builds and
+# checks everything; running it on a tag publishes that tag again.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      draft:
+        description: Leave the release as a draft
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  # Tests all six targets and uploads the wheel, the sdist and the archives, so
+  # what gets published is exactly what was tested.
+  build:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    name: Publish
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Write checksums
+        working-directory: dist
+        run: |
+          # wheel, sdist and six archives
+          test "$(ls | wc -l)" -eq 8
+          sha256sum stopframe-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Check the tag against the package version
+        if: github.ref_type == 'tag'
+        id: tag
+        run: |
+          version="$(python3 -c 'import stopframe; print(stopframe.__version__)')"
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match version $version"
+            exit 1
+          fi
+          # Anything but plain numbers (v0.2.0rc1, v0.2.0.dev1) is a prerelease.
+          if [[ "$version" =~ ^[0-9.]+$ ]]; then prerelease=false; else prerelease=true; fi
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+      - uses: softprops/action-gh-release@v2
+        if: github.ref_type == 'tag'
+        with:
+          files: dist/*
+          fail_on_unmatched_files: true
+          generate_release_notes: true
+          draft: ${{ inputs.draft || false }}
+          prerelease: ${{ steps.tag.outputs.prerelease }}
