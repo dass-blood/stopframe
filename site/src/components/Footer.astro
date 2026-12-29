@@ -1,0 +1,56 @@
+---
+import Footer from '@astrojs/starlight/components/Footer.astro';
+const base = import.meta.env.BASE_URL;
+---
+
+{Astro.locals.starlightRoute.hasSidebar && <Footer />}
+<footer class="tools" data-pagefind-ignore>
+  <a href={base + 'development/contributing/'}>Contribute</a>
+  <a href={base + 'development/security/'}>Security &amp; license</a>
+  <span>Blood tools</span>
+  {['apheresis', 'lookback', 'stagehand'].map((name) => (
+    <a href={'https://dass-blood.github.io/' + name + '/'}>{name} ↗︎</a>
+  ))}
+</footer>
+<script>
+  // Give keyboard users a scroll target only when content exceeds its viewport.
+  const blocks = document.querySelectorAll<HTMLElement>(
+    '.sl-markdown-content pre, .sl-markdown-content table',
+  );
+  function syncScrollTargets() {
+    for (const block of blocks) {
+      if (block.scrollWidth > block.clientWidth) block.tabIndex = 0;
+      else block.removeAttribute('tabindex');
+    }
+  }
+  const observer = new ResizeObserver(syncScrollTargets);
+  blocks.forEach((block) => observer.observe(block));
+  document.fonts.ready.then(syncScrollTargets);
+</script>
+<style>
+  .tools {
+    margin: 3rem 0 1rem;
+    border-top: 1px solid var(--rule);
+    padding-top: 1.35rem;
+    display: flex;
+    gap: 0.75rem 1.3rem;
+    flex-wrap: wrap;
+    font-size: 0.85rem;
+  }
+  span {
+    margin-left: auto;
+    color: var(--muted);
+  }
+  a {
+    color: var(--primary);
+    text-decoration: none;
+  }
+  a:hover {
+    text-decoration: underline;
+  }
+  @media (max-width: 48rem) {
+    span {
+      flex-basis: 100%;
+    }
+  }
+</style>

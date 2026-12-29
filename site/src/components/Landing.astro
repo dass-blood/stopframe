@@ -1,0 +1,212 @@
+---
+import { Icon } from '@astrojs/starlight/components';
+import Workbench from './Workbench.astro';
+import Command from './Command.astro';
+const base = import.meta.env.BASE_URL;
+const installs = [
+  [
+    'Source',
+    'In an empty directory with Git',
+    'git clone https://github.com/dass-blood/stopframe\nstopframe/bin/stopframe --version',
+  ],
+  [
+    'pip',
+    'In an active virtual environment with Git',
+    'python3 -m pip install git+https://github.com/dass-blood/stopframe.git\nstopframe --version',
+  ],
+  [
+    'Archive',
+    'Build the standalone Linux x86_64 archive from the v0.1.0 source directory',
+    'python3 tools/archive.py build linux-x86_64\ntar -xzf dist/stopframe-0.1.0-linux-x86_64.tar.gz\nstopframe-0.1.0-linux-x86_64/bin/stopframe --version',
+  ],
+];
+const tasks = [
+  [
+    'list-format',
+    'Read a trap report',
+    'Trace an overflow from the failed addition back to its caller.',
+    'quickstart/',
+  ],
+  [
+    'window',
+    'Inspect values in GDB',
+    'Load the pretty-printers and step past the last use of a vector.',
+    'guides/gdb/',
+  ],
+  [
+    'code-branch',
+    'Query JSON and MCP',
+    'Filter locals with jq or request a breakpoint over stdio.',
+    'guides/scripting/',
+  ],
+] as const;
+---
+
+<div class="landing not-content">
+  <Workbench />
+  <section class="install">
+    <h2>Install stopframe</h2>
+    <p>
+      Use Python 3.10+ and GDB with Python on Linux.{' '}
+      <a href={base + 'installation/'}>Check prerequisites →</a>
+    </p>
+    <div class="methods" role="group" aria-label="Installation method">
+      {installs.map(([name], i) => (
+        <button type="button" aria-pressed={i === 0 ? 'true' : 'false'}>
+          {name}
+        </button>
+      ))}
+    </div>
+    {installs.map(([, hint, cmd], i) => (
+      <div class="instructions" hidden={i !== 0}>
+        <p>
+          {hint}
+          {i === 2 && (
+            <>
+              {' '}
+              · <a href="https://github.com/dass-blood/stopframe/releases">Releases ↗</a>
+            </>
+          )}
+        </p>
+        <Command text={cmd} />
+      </div>
+    ))}
+  </section>
+  <section>
+    <h2>Debug a Blood program</h2>
+    <div class="cards">
+      {tasks.map(([icon, name, description, path]) => (
+        <a href={base + path}>
+          <div>
+            <Icon name={icon} size="1.5rem" />
+            <Icon name="right-arrow" size="1.25rem" />
+          </div>
+          <h3>{name}</h3>
+          <p>{description}</p>
+        </a>
+      ))}
+    </div>
+  </section>
+  <section class="compat">
+    <h2>Compatibility</h2>
+    <p>
+      Tested with Blood 0.0.25 on Linux x86_64 and arm64. Heap checks need <code>/proc</code>. DWARF gives no
+      fields for <code>Box</code> or enums with payloads.
+    </p>
+    <p>
+      <a href={base + 'compatibility/platforms/'}>Platform support</a> ·{' '}
+      <a href={base + 'reference/types/'}>Supported types</a> · Reviewed 29 December 2026
+    </p>
+  </section>
+  <a class="next" href={base + 'overview/'}>
+    Learn how stopframe reads a trap →
+  </a>
+</div>
+<script>
+  const methods = document.querySelectorAll<HTMLButtonElement>('.methods button');
+  const instructions = document.querySelectorAll<HTMLElement>('.instructions');
+  methods.forEach((method, index) =>
+    method.addEventListener('click', () => {
+      methods.forEach((b, i) => {
+        b.setAttribute('aria-pressed', String(i === index));
+        instructions[i].hidden = i !== index;
+      });
+    }),
+  );
+</script>
+<style>
+  section {
+    margin-top: 3rem;
+  }
+  h2 {
+    font-size: 1.75rem;
+  }
+  h3 {
+    font-size: 1.24rem;
+    margin-top: 1.1rem;
+  }
+  p {
+    color: var(--muted);
+    line-height: 1.6;
+    margin-top: 0.5rem;
+  }
+  a {
+    color: var(--primary);
+  }
+  .methods {
+    display: flex;
+    margin-top: 1rem;
+    gap: 0.3rem;
+  }
+  button {
+    font: 600 1rem var(--display);
+    padding: 0.5rem 1rem;
+    background: none;
+    color: var(--muted);
+    border: 0;
+    border-bottom: 3px solid transparent;
+    cursor: pointer;
+  }
+  button[aria-pressed='true'],
+  button:hover {
+    color: var(--primary);
+    border-color: currentColor;
+  }
+  .instructions {
+    padding: 1.25rem;
+    border: 1px solid var(--rule);
+    border-radius: 0 10px 10px;
+    background: var(--terminal);
+  }
+  .instructions :global(button) {
+    margin-left: auto;
+  }
+  .instructions p {
+    margin: 0 0 0.6rem;
+    font-size: 0.9rem;
+  }
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1rem;
+    margin-top: 1rem;
+  }
+  .cards a {
+    border: 1px solid var(--rule);
+    border-radius: 12px;
+    padding: 1.4rem;
+    text-decoration: none;
+    background: var(--surface);
+  }
+  .cards a:hover {
+    border-color: var(--primary);
+  }
+  .cards a div {
+    display: flex;
+    justify-content: space-between;
+    color: var(--aqua);
+  }
+  .cards p {
+    font-size: 0.94rem;
+  }
+  .compat {
+    border-left: 3px solid var(--aqua);
+    padding-left: 1.25rem;
+    max-width: 55rem;
+    margin-bottom: 2rem;
+  }
+  .compat h2 {
+    font-size: 1.35rem;
+  }
+  .compat p:last-child {
+    font-size: 0.9rem;
+  }
+  .next {
+    font: 600 1.15rem var(--display);
+  }
+  @media (max-width: 48rem) {
+    .cards {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

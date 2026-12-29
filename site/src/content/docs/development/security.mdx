@@ -1,0 +1,33 @@
+---
+title: Security and license
+description: Understand execution permissions, protect report contents and report vulnerabilities privately.
+---
+
+`stopframe run` and both MCP tools execute the named program with your permissions. There is no sandbox. Only inspect trusted programs and restrict access to the MCP server.
+
+## Protect reports
+
+Check command arguments, local variables and captured output before sharing. A report can contain secrets even when the program printed nothing. Keep temporary reports and logs out of public issues until you have reviewed them.
+
+## Report privately
+
+Follow the [security policy](https://github.com/dass-blood/stopframe/blob/main/SECURITY.md). Use **Report a vulnerability** on the [Security tab](https://github.com/dass-blood/stopframe/security). If the option is missing, open an issue asking only for a private contact. Omit the details.
+
+Examples include code execution outside the debugged program, an MCP request exceeding its named operation, or another user being able to read or replace a private temporary file. Send versions and a small reproducer privately. Fixes target the latest release. For incorrect decoded values, [file an ordinary bug](../contributing/).
+
+## License
+
+stopframe is distributed under the [MIT License](https://github.com/dass-blood/stopframe/blob/main/LICENSE). Keep the copyright and permission notice with copies or substantial portions of the software.
+
+## Website fonts
+
+import { readFileSync } from 'node:fs';
+
+<details data-pagefind-ignore>
+  <summary>Space Grotesk license</summary>
+  <pre>{readFileSync('node_modules/@fontsource-variable/space-grotesk/LICENSE', 'utf8')}</pre>
+</details>
+<details data-pagefind-ignore>
+  <summary>IBM Plex Mono license</summary>
+  <pre>{readFileSync('node_modules/@fontsource/ibm-plex-mono/LICENSE', 'utf8')}</pre>
+</details>

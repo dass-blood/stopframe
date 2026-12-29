@@ -1,0 +1,82 @@
+{
+  "trap": {
+    "kind": "integer_overflow",
+    "symbol": "__blood_trap_integer_overflow"
+  },
+  "frames": [
+    {
+      "index": 0,
+      "function": "__blood_trap_integer_overflow",
+      "line": null,
+      "locals": null
+    },
+    {
+      "index": 1,
+      "function": "overflow.add_small",
+      "line": 6,
+      "locals": [
+        {
+          "name": "a",
+          "kind": "arg",
+          "type": "u8",
+          "line": 4,
+          "value": 200
+        },
+        {
+          "name": "b",
+          "kind": "arg",
+          "type": "u8",
+          "line": 4,
+          "value": 100
+        },
+        {
+          "name": "label",
+          "kind": "local",
+          "type": "str",
+          "line": 5,
+          "value": "adding"
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "function": "overflow.total",
+      "line": 14,
+      "locals": [
+        {
+          "name": "start",
+          "kind": "arg",
+          "type": "u8",
+          "line": 11,
+          "value": 100
+        },
+        {
+          "name": "step",
+          "kind": "local",
+          "type": "u8",
+          "line": 12,
+          "value": 100
+        },
+        {
+          "name": "once",
+          "kind": "local",
+          "type": "u8",
+          "line": 13,
+          "value": 200
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "function": "overflow.main",
+      "line": 18,
+      "locals": []
+    },
+    {
+      "index": 4,
+      "function": "main",
+      "line": null,
+      "locals": null
+    }
+  ]
+}

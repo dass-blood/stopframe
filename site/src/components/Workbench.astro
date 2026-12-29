@@ -1,0 +1,425 @@
+---
+import { readFileSync } from 'node:fs';
+import Command from './Command.astro';
+import { frames, trap } from '../overflow.json';
+const lines = readFileSync('../tests/fixtures/overflow.blood', 'utf8').trimEnd().split('\n');
+const ranges = [
+  [0, 0],
+  [4, 9],
+  [11, 15],
+  [17, 19],
+  [0, 0],
+];
+const raw = [
+  [],
+  [String.raw`a = 200 '\310'`, "b = 100 'd'", 'label = {<No data fields>}'],
+  ["start = 100 'd'", String.raw`once = 200 '\310'`, "step = 100 'd'"],
+  [],
+  [],
+];
+const notes = [
+  'GDB stopped at the runtime trap. Select #1 to see the addition that failed.',
+  '200 + 100 exceeds the u8 maximum of 255. The trap fires before sum gets a value.',
+  'The first call returned 200. Line 14 adds another 100 with the same step.',
+  'main passes 100 to total. This frame has no local variables.',
+  'The entry point calls overflow.main. This frame has no Blood source location.',
+];
+const tokens = (line: string) => line.split(/("adding"|\b(?:pub|fn|let|if|return|u8|\d+)\b)/g);
+---
+
+<section aria-labelledby="workbench" class="bench">
+  <div class="title">
+    <h2 id="workbench">Trap post-mortem workbench</h2>
+    <p>Select a frame to inspect its locals.</p>
+  </div>
+  <div class="window">
+    <div class="session">
+      <Command text="stopframe run ./overflow" />
+      <code class="trap">
+        <span aria-hidden="true"></span>trap: {trap.kind}
+      </code>
+    </div>
+    <div class="panes">
+      <div class="stack">
+        <h3>Call stack</h3>
+        {frames.map((f) => (
+          <button
+            type="button"
+            class="frame"
+            aria-pressed={f.index === 1 ? 'true' : 'false'}
+            data-frame={f.index}
+          >
+            <span>#{f.index}</span> {f.function}
+          </button>
+        ))}
+      </div>
+      {frames.map((f) => (
+        <div class="source" data-detail={f.index} hidden={f.index !== 1}>
+          <h3>
+            {f.line ? 'overflow.blood' : 'Runtime'}
+            {f.line && <span>Line {f.line}</span>}
+          </h3>
+          {f.line ? (
+            <div class="code" tabindex="0" role="region" aria-label="Blood source excerpt">
+              {lines.map(
+                (line, i) =>
+                  i + 1 >= ranges[f.index][0] &&
+                  i + 1 <= ranges[f.index][1] && (
+                    <div class:list={['line', { current: i + 1 === f.line }]}>
+                      <span class="number">{i + 1}</span>
+                      <code>
+                        {tokens(line).map((token, j) =>
+                          j % 2 === 0 ? (
+                            token
+                          ) : (
+                            <span class={/^(u8|\d|"adding")/.test(token) ? 'literal' : 'keyword'}>
+                              {token}
+                            </span>
+                          ),
+                        )}
+                      </code>
+                    </div>
+                  ),
+              )}
+            </div>
+          ) : (
+            <p>No source line in the debug information for this frame.</p>
+          )}
+        </div>
+      ))}
+      <div class="locals">
+        <div class="modes">
+          <h3>Locals</h3>
+          <div role="group" aria-label="Value display">
+            <button type="button" aria-pressed="true" data-mode="decoded">
+              stopframe
+            </button>
+            <button type="button" aria-pressed="false" data-mode="raw">
+              Raw GDB
+            </button>
+          </div>
+        </div>
+        {frames.map((f) => (
+          <div data-detail={f.index} hidden={f.index !== 1}>
+            {f.locals?.length ? (
+              <>
+                <div class="decoded">
+                  {f.locals.map((v) => (
+                    <code>
+                      {v.name}: <span class="keyword">{v.type}</span> ={' '}
+                      <strong class="literal">{JSON.stringify(v.value)}</strong>
+                    </code>
+                  ))}
+                </div>
+                <div class="raw">
+                  {raw[f.index].map((line) => (
+                    <code>{line}</code>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <p>{f.locals ? 'No locals in scope.' : 'No locals reported.'}</p>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+    <div class="notes" role="status">
+      {notes.map((note, i) => (
+        <p data-detail={i} hidden={i !== 1}>
+          <b>#{i}</b> {note}
+        </p>
+      ))}
+    </div>
+  </div>
+</section>
+<script>
+  const bench = document.querySelector<HTMLElement>('.bench')!;
+  const buttons = bench.querySelectorAll<HTMLButtonElement>('[data-frame]');
+  buttons.forEach((button) =>
+    button.addEventListener('click', () => {
+      const index = button.dataset.frame;
+      buttons.forEach((b) => b.setAttribute('aria-pressed', String(b === button)));
+      bench
+        .querySelectorAll<HTMLElement>('[data-detail]')
+        .forEach((pane) => (pane.hidden = pane.dataset.detail !== index));
+      document
+        .querySelectorAll<SVGElement>('[data-layer]')
+        .forEach((layer) => layer.classList.toggle('active', layer.dataset.layer === index));
+    }),
+  );
+  const modes = bench.querySelectorAll<HTMLButtonElement>('[data-mode]');
+  modes.forEach((button) =>
+    button.addEventListener('click', () => {
+      bench.classList.toggle('gdb', button.dataset.mode === 'raw');
+      modes.forEach((b) => b.setAttribute('aria-pressed', String(b === button)));
+    }),
+  );
+</script>
+<style>
+  .bench {
+    --border: 1px solid var(--rule);
+  }
+  .title,
+  .session,
+  .modes,
+  h3 {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.7rem;
+    flex-wrap: wrap;
+  }
+  .title {
+    margin-bottom: 0.85rem;
+  }
+  h2 {
+    font-size: 1.35rem;
+    letter-spacing: -0.04em;
+  }
+  .title p,
+  .notes,
+  .panes p {
+    font-size: 0.9rem;
+    color: var(--muted);
+    line-height: 1.55;
+  }
+  .window {
+    background: var(--terminal);
+    border: var(--border);
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 12px 40px #030b1412;
+  }
+  .session {
+    background: var(--surface);
+    padding: 0.75rem 1.3rem;
+    border-bottom: var(--border);
+  }
+  .trap {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    color: var(--alert);
+    font: 600 0.85rem var(--sl-font-mono);
+  }
+  .trap span {
+    width: 0.65rem;
+    height: 0.65rem;
+    background: currentColor;
+    border-radius: 50%;
+    box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 12%, transparent);
+  }
+  .panes {
+    display: grid;
+    grid-template-columns: 30% 42% 28%;
+  }
+  .panes > div {
+    min-width: 0;
+    padding-block: 0.45rem 1rem;
+  }
+  .source {
+    border-inline: var(--border);
+  }
+  h3 {
+    font: 600 0.74rem var(--sl-font-mono);
+    text-transform: uppercase;
+    letter-spacing: 0.09em;
+    color: var(--muted);
+  }
+  .stack h3,
+  .source h3,
+  .modes {
+    min-height: 2.9rem;
+    padding: 0 1.2rem;
+  }
+  .source h3 {
+    text-transform: none;
+    letter-spacing: 0;
+    font-size: 0.82rem;
+  }
+  .source h3 span,
+  .keyword {
+    color: var(--primary);
+  }
+  button {
+    cursor: pointer;
+    font: inherit;
+    border: none;
+    background: none;
+    color: inherit;
+  }
+  button:focus-visible {
+    outline-offset: -3px;
+  }
+  .frame {
+    width: 100%;
+    min-height: 2.18rem;
+    padding: 0.45rem 0.8rem 0.45rem 1rem;
+    display: flex;
+    gap: 0.8rem;
+    align-items: center;
+    text-align: left;
+    font: 400 clamp(0.76rem, 1.08vw, 0.9rem)/1.4 var(--sl-font-mono);
+    border-left: 3px solid transparent;
+    overflow-wrap: anywhere;
+  }
+  .frame span {
+    color: var(--muted);
+  }
+  .frame:first-of-type span {
+    color: var(--alert);
+  }
+  .frame:hover {
+    background: var(--surface);
+  }
+  .frame[aria-pressed='true'] {
+    border-color: currentColor;
+    color: var(--primary);
+    font-weight: 600;
+    background: var(--tint);
+  }
+  .frame[aria-pressed='true'] span {
+    color: inherit;
+  }
+  .code {
+    overflow-x: auto;
+    padding-top: 0.2rem;
+  }
+  .code:focus-visible {
+    outline-offset: -3px;
+  }
+  .line {
+    display: flex;
+    min-width: max-content;
+    align-items: center;
+  }
+  .line,
+  .line code,
+  .locals code {
+    font: 400 clamp(0.8rem, 1.1vw, 0.94rem)/2 var(--sl-font-mono);
+    white-space: pre;
+  }
+  .line code {
+    padding-right: 0.8rem;
+  }
+  .number {
+    width: 3.3rem;
+    text-align: right;
+    padding-right: 1rem;
+    color: var(--muted);
+    user-select: none;
+  }
+  .current {
+    background: var(--tint);
+    color: var(--ink);
+  }
+  .current .number {
+    color: var(--primary);
+  }
+  .current .number::before {
+    content: '▶';
+    float: left;
+    margin-left: 0.5rem;
+    font-size: 0.75em;
+    line-height: 2.65;
+  }
+  .literal,
+  .notes b {
+    color: var(--aqua);
+  }
+  .modes {
+    gap: 0.4rem;
+  }
+  .modes div {
+    display: flex;
+    border: var(--border);
+    border-radius: 0.4rem;
+    padding: 2px;
+  }
+  .modes button {
+    font: 600 0.75rem var(--display);
+    padding: 0.29rem 0.52rem;
+    color: var(--muted);
+    border-radius: 0.26rem;
+  }
+  .modes button:hover {
+    color: var(--ink);
+  }
+  .modes [aria-pressed='true'] {
+    color: var(--primary);
+    background: var(--tint);
+  }
+  .locals code {
+    display: block;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .panes p,
+  .locals > [data-detail] {
+    padding: 0.2rem 1.2rem;
+  }
+  .locals p {
+    padding: 0;
+  }
+  .gdb .decoded,
+  .bench:not(.gdb) .raw {
+    display: none;
+  }
+  .notes {
+    background: var(--surface);
+    border-top: var(--border);
+    padding: 0.8rem 1.2rem;
+  }
+  .notes b {
+    font-family: var(--sl-font-mono);
+    margin-right: 0.6rem;
+  }
+  @media (max-width: 62rem) {
+    .panes {
+      grid-template-columns: 43% 57%;
+    }
+    .source {
+      border-right: 0;
+    }
+    .locals {
+      grid-column: 1/-1;
+      border-top: var(--border);
+    }
+  }
+  @media (max-width: 44rem) {
+    .title {
+      gap: 0.2rem;
+    }
+    h2 {
+      font-size: 1.17rem;
+    }
+    .panes {
+      display: flex;
+      flex-direction: column;
+    }
+    .session {
+      padding: 0.65rem 1rem 1rem;
+      gap: 0.25rem;
+    }
+    .trap {
+      font-size: 0.8rem;
+    }
+    .locals {
+      order: -1;
+      border-top: 0;
+    }
+    .stack,
+    .source {
+      border: 0;
+      border-top: var(--border);
+    }
+    .frame {
+      font-size: 0.8rem;
+      min-height: 2.55rem;
+    }
+    .modes button {
+      padding: 0.45rem 0.65rem;
+    }
+  }
+</style>

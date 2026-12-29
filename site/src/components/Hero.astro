@@ -1,0 +1,114 @@
+---
+import { Icon } from '@astrojs/starlight/components';
+import Stack from './Stack.astro';
+const base = import.meta.env.BASE_URL;
+---
+
+<div class="intro">
+  <div>
+    <p class="eyebrow">
+      <span aria-hidden="true"></span> Blood debugger
+    </p>
+    <h1 id="_top" data-page-title>
+      Catch the trap.
+      <br />
+      <em>See the values.</em>
+    </h1>
+    <p class="summary">
+      stopframe runs your Blood program under GDB and shows the failing line, call stack and decoded locals.
+    </p>
+    <nav aria-label="Start here">
+      <a href={base + 'quickstart/'}>
+        Quick start <Icon name="right-arrow" size="1.25rem" />
+      </a>
+      <a href={base + 'reference/cli/'}>
+        <Icon name="open-book" size="1.1rem" /> Reference
+      </a>
+    </nav>
+  </div>
+  <Stack />
+</div>
+<style>
+  .intro {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    padding: 1.15rem 0 2rem;
+  }
+  .eyebrow {
+    font: 600 0.79rem var(--sl-font-mono);
+    text-transform: uppercase;
+    letter-spacing: 0.13em;
+    color: var(--aqua);
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+  }
+  .eyebrow span {
+    width: 1.55rem;
+    height: 2px;
+    background: currentColor;
+  }
+  h1 {
+    font: 700 clamp(3rem, 5.75vw, 4.85rem)/1.01 var(--display);
+    letter-spacing: -0.058em;
+    color: var(--ink);
+    margin: 0.85rem 0 1rem;
+  }
+  em {
+    font-style: normal;
+    color: var(--primary);
+  }
+  .summary {
+    font-size: clamp(1rem, 1.35vw, 1.16rem);
+    line-height: 1.6;
+    max-width: 32rem;
+    text-wrap: pretty;
+  }
+  nav,
+  a {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  nav {
+    margin-top: 1.45rem;
+    flex-wrap: wrap;
+  }
+  a {
+    font: 650 1rem var(--display);
+    color: var(--ink);
+    text-decoration: none;
+    border: 1px solid var(--rule);
+    border-radius: 0.5rem;
+    padding: 0.78rem 1.25rem;
+    background: var(--surface);
+  }
+  a:first-child {
+    color: var(--canvas);
+    background: var(--primary);
+    border-color: var(--primary);
+  }
+  a:hover {
+    border-color: var(--aqua);
+    color: var(--aqua);
+  }
+  a:first-child:hover {
+    background: var(--aqua);
+    color: var(--canvas);
+  }
+  @media (max-width: 48rem) {
+    .intro {
+      display: block;
+      padding: 0.65rem 0 2rem;
+    }
+    h1 {
+      font-size: clamp(2.56rem, 11.4vw, 4rem);
+    }
+    a {
+      gap: 0.45rem;
+      font-size: 0.94rem;
+      padding: 0.75rem 0.9rem;
+    }
+  }
+</style>

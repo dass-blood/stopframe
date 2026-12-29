@@ -1,0 +1,121 @@
+---
+import Search from '@astrojs/starlight/components/Search.astro';
+import SocialIcons from '@astrojs/starlight/components/SocialIcons.astro';
+import { Icon } from '@astrojs/starlight/components';
+const base = import.meta.env.BASE_URL;
+---
+
+<div class="bar">
+  <a class="brand" href={base}>
+    <img src={base + 'icon.png'} width="36" height="36" alt="" />
+    stopframe
+  </a>
+  <a class="docs" href={base + 'overview/'}>
+    Docs
+  </a>
+  <Search />
+  <div class="social sl-flex">
+    <SocialIcons />
+  </div>
+  <button id="theme" aria-label="Light theme" aria-pressed="false" title="Toggle light and dark">
+    <Icon name="moon" size="1.25rem" />
+    <Icon name="sun" size="1.25rem" />
+  </button>
+</div>
+<script>
+  const search = document.querySelector('button[data-open-modal]')!;
+  const shortcut = search.querySelector('kbd');
+  if (shortcut) {
+    // Separate the visible shortcut keys in the button's accessible name.
+    shortcut.before(' ');
+    shortcut.querySelector('kbd')?.after(' ');
+    search.setAttribute('aria-label', search.textContent!.trim());
+  }
+
+  const toggle = document.querySelector('#theme')!;
+  const root = document.documentElement;
+  const sync = () => toggle.setAttribute('aria-pressed', String(root.dataset.theme === 'light'));
+  sync();
+  toggle.addEventListener('click', () => {
+    root.dataset.theme = root.dataset.theme === 'light' ? 'dark' : 'light';
+    sync();
+    try {
+      localStorage.setItem('stopframe-theme', root.dataset.theme);
+    } catch {}
+  });
+</script>
+<style>
+  .bar,
+  a,
+  button {
+    display: flex;
+    align-items: center;
+  }
+  .bar {
+    gap: 1.35rem;
+    height: 100%;
+    margin: auto;
+  }
+  :global(html:not([data-has-sidebar])) .bar {
+    max-width: 67.5rem;
+  }
+  a {
+    color: var(--sl-color-white);
+    text-decoration: none;
+  }
+  .brand {
+    gap: 0.45rem;
+    font: 700 1.45rem var(--display);
+    letter-spacing: -0.05em;
+  }
+  img {
+    border-radius: 7px;
+  }
+  .docs {
+    color: var(--muted);
+    font-weight: 500;
+    font-size: 0.94rem;
+  }
+  button {
+    padding: 0.45rem;
+    color: inherit;
+    background: none;
+    border: none;
+    cursor: pointer;
+  }
+  button:hover,
+  a:hover {
+    color: var(--primary);
+  }
+  .bar :global(button[data-open-modal]) {
+    margin-left: auto;
+  }
+  .bar :global(button[data-open-modal]) {
+    border-radius: 8px;
+    background: var(--surface);
+  }
+  :global([data-theme='dark']) #theme :global(svg:last-child),
+  :global([data-theme='light']) #theme :global(svg:first-child) {
+    display: none;
+  }
+  @media (max-width: 50rem) {
+    .bar {
+      gap: 0.45rem;
+    }
+    .docs {
+      display: none;
+    }
+    .brand {
+      font-size: 1.2rem;
+    }
+    img {
+      width: 1.8rem;
+      height: 1.8rem;
+    }
+  }
+  @media (max-width: 21rem) {
+    :global([data-has-sidebar]) .social {
+      display: none;
+    }
+  }
+</style>
