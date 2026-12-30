@@ -54,6 +54,13 @@ def build(target):
     return out
 
 
+def inside(path, folder):
+    try:
+        return os.path.commonpath([path, folder]) == folder
+    except ValueError:  # another drive, or a relative path
+        return False
+
+
 def check(archive):
     windows = archive.endswith(".zip")
     # realpath: macOS and Windows both hand out temp paths that are aliases.
@@ -64,7 +71,7 @@ def check(archive):
                 z.extractall(tmp)
         else:
             with tarfile.open(archive) as t:
-                t.extractall(tmp)
+                t.extractall(tmp, filter="data")
         top, = os.listdir(tmp)
         launcher = os.path.join(tmp, top, "bin", "stopframe.cmd" if windows else "stopframe")
 
@@ -81,7 +88,7 @@ def check(archive):
             sys.exit("unexpected version: %r" % version)
         source = run("gdb-init").splitlines()[0]
         script = source.removeprefix("source ")
-        if not (script.startswith(tmp) and os.path.isfile(script)):
+        if not (inside(script, tmp) and os.path.isfile(script)):
             sys.exit("gdb-init points outside the archive: %r" % source)
         reply = json.loads(run("mcp", input='{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}\n'))
         if len(reply["result"]["tools"]) != 2:
