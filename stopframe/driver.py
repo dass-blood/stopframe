@@ -106,11 +106,10 @@ class Run:
             self.breaks[bp.number] = spec
 
     def start(self):
-        inferior = gdb.selected_inferior()
-        if hasattr(inferior, "arguments"):  # GDB 14 and later
-            inferior.arguments = self.request["args"]
-        else:
-            gdb.execute("set args " + shlex.join(self.request["args"]))
+        set_arguments(self.request["args"])
+        for name, value in self.request["environment"].items():
+            if not set_variable(name, value):
+                self.warnings.append("could not pass %s on to the program" % name)
         if self.request["guard"]:
             gdb.execute("set environment BLOOD_RT_GUARD=1")
         else:
@@ -118,6 +117,8 @@ class Run:
         # GDB starts the program through $SHELL, whose startup files can print,
         # change the environment or refuse. The program's own copy of the
         # variable was taken when GDB started and keeps its value.
+        # "startup-with-shell off" would avoid the shell, but then older GDBs
+        # split arguments at every space, whatever the quoting.
         os.environ["SHELL"] = "/bin/sh"
         gdb.events.stop.connect(self.on_stop)
         gdb.events.exited.connect(self.on_exit)
@@ -275,6 +276,36 @@ class Run:
                 "run without --no-guard to check them" % decoder.unverified
             )
         return frames, location
+
+
+def set_arguments(args):
+    inferior = gdb.selected_inferior()
+    if hasattr(inferior, "arguments"):  # GDB 14 and later
+        inferior.arguments = args
+        return
+    # Older GDBs only have the command, and a command ends at a line break.
+    for text in args:
+        if "\n" in text or "\r" in text:
+            raise Failure("GDB %s cannot pass on an argument with a line break, GDB 14 can: %a"
+                          % (gdb.VERSION, text))
+    gdb.execute("set args " + shlex.join(args))
+
+
+def set_variable(name, value):
+    """Set or, with None, remove a variable for the program. False if GDB cannot."""
+    inferior = gdb.selected_inferior()
+    try:
+        if value is None:
+            gdb.execute("unset environment " + name)
+        elif hasattr(inferior, "set_env"):  # GDB 14 and later
+            inferior.set_env(name, value)
+        elif "\n" in value or "\r" in value:
+            return False
+        else:
+            gdb.execute("set environment %s=%s" % (name, value))
+    except (gdb.error, UnicodeError):
+        return False
+    return True
 
 
 def describe_frame(frame, index):

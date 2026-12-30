@@ -3,6 +3,7 @@
 import atexit
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -112,6 +113,15 @@ def compiled(name, source):
     with open(path + ".c", "w") as f:
         f.write(source)
     subprocess.run(["cc", "-g", "-O0", path + ".c", "-o", path], check=True)
+    return path
+
+
+def wrapped_gdb(name, *options):
+    """GDB with more options in front, for STOPFRAME_GDB."""
+    path = scratch("values") + "-" + name
+    with open(path, "w") as f:
+        f.write('#!/bin/sh\nexec gdb %s "$@"\n' % shlex.join(options))
+    os.chmod(path, 0o755)
     return path
 
 

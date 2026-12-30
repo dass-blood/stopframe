@@ -6,11 +6,13 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 from support import (FIXTURES, binary, cli, environ, line, needs_gdb, other_stopframe, report, scratch,
-                     values)
+                     values, wrapped_gdb)
 
 from stopframe import __version__
+from stopframe import cli as front_end
 
 
 @needs_gdb
@@ -80,10 +82,32 @@ class OtherEndings(unittest.TestCase):
         self.assertEqual((result["status"], result["exit_code"]), ("exited", 3))
 
     def test_arguments_arrive_unchanged(self):
-        args = ["divide", "two words", "it's \"$HOME\" *", ""]
+        args = ["divide", "two words", "it's \"$HOME\" *", "", "two\nlines", "cr\rlf\r\n"]
         result = report(binary("checks"), "--break",
                         "checks.blood:%d" % line("checks", "let r = run("), args=args)
         self.assertEqual(values(result)["args"], args)
+
+    def test_line_breaks_on_an_old_gdb(self):
+        """Without Inferior.arguments, the rest of the argument must not run as a GDB command."""
+        hide = scratch("checks") + "-old.py"
+        with open(hide, "w") as f:
+            f.write("import gdb\n"
+                    "class Old:\n"
+                    "    def __init__(self, new): self.new = new\n"
+                    "    def __getattr__(self, name):\n"
+                    "        if name in ('arguments', 'set_env'): raise AttributeError(name)\n"
+                    "        return getattr(self.new, name)\n"
+                    "find = gdb.selected_inferior\n"
+                    "gdb.selected_inferior = lambda: Old(find())\n")
+        env = environ(STOPFRAME_GDB=wrapped_gdb("old", "-ix", hide))
+        owned = scratch("checks") + "-owned"
+        done = cli("run", binary("checks"), "--", "x\nshell touch " + owned, env=env)
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("cannot pass on an argument with a line break", done.stderr)
+        self.assertFalse(os.path.exists(owned))
+        where = "checks.blood:%d" % line("checks", "let r = run(")
+        args = ["two words", "it's \"$HOME\" *", ""]
+        self.assertEqual(values(report(binary("checks"), "--break", where, args=args, env=env))["args"], args)
 
     def test_timeout(self):
         result = report(binary("checks"), "--timeout", "1", args=["spin"])
@@ -127,6 +151,23 @@ class Surroundings(unittest.TestCase):
     def test_another_installed_stopframe_is_not_picked_up(self):
         result = report(binary("overflow"), env=environ(PYTHONPATH=other_stopframe()))
         self.assertEqual(result["status"], "trap")
+
+    def test_program_keeps_the_variables_hidden_from_gdb(self):
+        show = 'echo "[$PYTHONPATH][$DEBUGINFOD_URLS][${PYTHONHOME-unset}]"'
+        env = environ(PYTHONPATH="/a b\n/c", DEBUGINFOD_URLS="https://example.invalid")
+        env.pop("PYTHONHOME", None)
+        done = cli("run", "/bin/sh", "--", "-c", show, env=env)
+        self.assertIn("[/a b\n/c][https://example.invalid][unset]", done.stderr)
+        done = cli("run", "/bin/sh", "--", "-c", 'echo "[${DEBUGINFOD_URLS-unset}]"',
+                   env={k: v for k, v in env.items() if k != "DEBUGINFOD_URLS"})
+        self.assertIn("[unset]", done.stderr)
+
+    def test_foreign_python_home(self):
+        home = scratch("values") + "-home"
+        os.makedirs(home, exist_ok=True)
+        with mock.patch.dict(os.environ, PYTHONHOME=home):
+            found = front_end.inspect(binary("overflow"), output=subprocess.DEVNULL)
+        self.assertEqual(found["status"], "trap")
 
     def test_no_guard_wins_over_the_environment(self):
         where = "values.blood:%d" % line("values", "let t = sum(nums)")
@@ -180,6 +221,27 @@ class Usage(unittest.TestCase):
         source, guard = cli("gdb-init").stdout.splitlines()
         self.assertTrue(os.path.isfile(source.removeprefix("source ")), source)
         self.assertEqual(guard, "set environment BLOOD_RT_GUARD=1")
+
+    def test_program_arguments_without_a_program(self):
+        self.assertRefused([(["gdb-init", "--", "x"], "gdb-init takes no program arguments"),
+                            (["mcp", "--", "x"], "mcp takes no program arguments")])
+
+    def test_unknown_layout(self):
+        self.assertRefused([(["run", sys.executable, "--layout", "9.9.9"], "invalid choice")])
+        with self.assertRaisesRegex(front_end.Error, "no layout for Blood 9.9.9, only for 0.0.25"):
+            front_end.inspect(sys.executable, layout="9.9.9")
+
+    @unittest.skipIf(sys.platform == "win32", "needs a shell script")
+    def test_what_gdb_gets_to_see(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            gdb = os.path.join(tmp, "gdb")
+            with open(gdb, "w") as f:
+                f.write('#!/bin/sh\necho "[$DEBUGINFOD_URLS][${PYTHONPATH-unset}][${PYTHONHOME-unset}]"\n')
+            os.chmod(gdb, 0o755)
+            done = cli("run", sys.executable, env=environ(
+                STOPFRAME_GDB=gdb, DEBUGINFOD_URLS="https://example.invalid", PYTHONPATH=tmp))
+        self.assertIn("left no report", done.stderr)
+        self.assertIn("[][unset][unset]", done.stderr)
 
     def test_ascii_error_stream(self):
         done = cli("run", "/no/such/café", env=environ(PYTHONIOENCODING="ascii"))

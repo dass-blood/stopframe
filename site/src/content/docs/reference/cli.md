@@ -27,7 +27,9 @@ Supply an executable file. Use a Blood build with `--dev --symbols` for source l
 
 Set `STOPFRAME_GDB` to choose another GDB executable. The default is `gdb` on `PATH`. The report goes to stdout. Program stdout, program stderr and GDB diagnostics go to stderr. Standard input is inherited.
 
-GDB starts the program through `/bin/sh`, so your login shell and its startup files play no part. Arguments must be valid text in your locale. Scripts embedded in the program for GDB to load are ignored.
+GDB starts the program through `/bin/sh`, so your login shell and its startup files play no part. Arguments must be valid text in your locale. GDB before 14 cannot take line breaks in them, so stopframe refuses those. Scripts embedded in the program for GDB to load are ignored.
+
+GDB runs with an empty `DEBUGINFOD_URLS` and without `PYTHONPATH` and `PYTHONHOME`. It then asks no server for debug info, and its own Python ignores your virtual environment. The program still gets all three as you set them.
 
 Example from `tests/fixtures` with the [build tools](../../installation/) installed
 

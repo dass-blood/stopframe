@@ -18,6 +18,9 @@ DRIVER = os.path.join(HERE, "driver.py")
 # The driver interrupts the program itself; the extra time is for a hung GDB.
 GRACE = 20
 MAX_TIMEOUT = threading.TIMEOUT_MAX - GRACE
+# What GDB must not see. It would ask these servers for debug info, giving away
+# build IDs, and its own Python would load modules meant for another one.
+GDB_ENVIRONMENT = {"DEBUGINFOD_URLS": "", "PYTHONPATH": None, "PYTHONHOME": None}
 
 
 class Error(Exception):
@@ -42,6 +45,8 @@ def inspect(binary, args=(), breaks=(), timeout=None, guard=True, layout=None,
             raise Error("breakpoint must be file:line, got %r" % spec)
     if timeout is not None and not 0 < timeout <= MAX_TIMEOUT:
         raise Error("timeout must be above zero and at most %d seconds" % MAX_TIMEOUT)
+    if layout and layout not in layouts.LAYOUTS:
+        raise Error("no layout for Blood %s, only for %s" % (layout, ", ".join(sorted(layouts.LAYOUTS))))
     gdb = shutil.which(os.environ.get("STOPFRAME_GDB", "gdb"))
     if gdb is None:
         raise Error("gdb not found on PATH")
@@ -62,6 +67,8 @@ def inspect(binary, args=(), breaks=(), timeout=None, guard=True, layout=None,
             "guard": guard,
             "layout": found,
             "layout_match": how,
+            # The program still gets these the way they were.
+            "environment": {name: os.environ.get(name) for name in GDB_ENVIRONMENT},
             "max_items": max_items,
             "max_bytes": max_bytes,
             "out": "report.json",
@@ -82,8 +89,13 @@ def inspect(binary, args=(), breaks=(), timeout=None, guard=True, layout=None,
                    "-iex", "set host-charset %s" % sys.getfilesystemencoding().upper(),
                    "-ex", "python STOPFRAME_REQUEST = %a" % request_file,
                    "-x", DRIVER, path]
+        environment = dict(os.environ)
+        for name, value in GDB_ENVIRONMENT.items():
+            environment.pop(name, None)
+            if value is not None:
+                environment[name] = value
         try:
-            done = subprocess.run(command, stdin=stdin, stdout=output or sys.stderr,
+            done = subprocess.run(command, env=environment, stdin=stdin, stdout=output or sys.stderr,
                                   stderr=output or sys.stderr,
                                   timeout=timeout + GRACE if timeout else None)
         except subprocess.TimeoutExpired:
@@ -198,7 +210,10 @@ def main(argv=None):
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="backslashreplace")
-    options = build_parser().parse_args(argv)
+    parser = build_parser()
+    options = parser.parse_args(argv)
+    if program_args and options.command != "run":
+        parser.error("%s takes no program arguments" % options.command)
     if options.command == "gdb-init":
         print("source %s" % GDB_INIT)
         print("set environment BLOOD_RT_GUARD=1")

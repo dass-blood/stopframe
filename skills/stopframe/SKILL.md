@@ -37,6 +37,7 @@ stopframe run ./app --no-guard --max-items 64 --max-bytes 1024 --layout 0.0.25
 - `--break file:line` (or `src/file.blood:line`) is repeatable and stops on the first hit before that line runs.
 - `--max-bytes` (default 512) clips strings. `--max-items` defaults to 32. All numeric limits must be positive.
 - `--layout VERSION` forces a Blood layout version when the runtime symbol fingerprint is unrecognised.
+- Before GDB 14, program arguments with line breaks are refused with exit code 2.
 
 ## Reading the result
 

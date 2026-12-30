@@ -43,6 +43,24 @@ class WithoutGdb(unittest.TestCase):
         self.driver = importlib.import_module("stopframe.driver")
 
 
+class ProgramArguments(WithoutGdb):
+    def test_old_gdb_refuses_line_breaks(self):
+        self.gdb.selected_inferior.return_value = SimpleNamespace()
+        for text in ("x\nshell touch /tmp/owned", "x\ry"):
+            with self.assertRaisesRegex(self.driver.Failure, "13.1 cannot pass on an argument"):
+                self.driver.set_arguments(["fine", text])
+            self.assertFalse(self.driver.set_variable("NAME", text))
+        self.gdb.execute.assert_not_called()
+        self.driver.set_arguments(["two words", "$HOME"])
+        self.gdb.execute.assert_called_once_with("set args 'two words' '$HOME'")
+
+    def test_new_gdb_gets_the_list(self):
+        inferior = self.gdb.selected_inferior.return_value = SimpleNamespace(arguments=None)
+        self.driver.set_arguments(["a\nb"])
+        self.assertEqual(inferior.arguments, ["a\nb"])
+        self.gdb.execute.assert_not_called()
+
+
 class Decoding(WithoutGdb):
     def decoder(self, **options):
         return self.decode.Decoder(LAYOUT, memory.Memory(None, None, LAYOUT), **options)
