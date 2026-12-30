@@ -7,6 +7,7 @@ sourcing this one.
 import json
 import linecache
 import os
+import re
 import shlex
 import signal
 import sys
@@ -84,8 +85,7 @@ class Run:
 
     def set_breakpoints(self):
         table = self.layout or layouts.LAYOUTS[layouts.DEFAULT]
-        for kind in table["traps"]:
-            symbol = layouts.TRAP_PREFIX + kind
+        for symbol in trap_symbols(table):
             try:
                 # "*": stop on the first instruction, while the arguments are
                 # still in their registers.
@@ -231,8 +231,9 @@ class Run:
         if kind != "bounds":
             return {"kind": kind, "symbol": symbol}
         trap = {"kind": "bounds_check", "symbol": symbol}
+        # Another runtime may pass something else in these registers.
         registers = BOUNDS_REGISTERS.get(gdb.newest_frame().architecture().name())
-        if registers:
+        if registers and self.layout is not None:
             index, length = (int(gdb.parse_and_eval(r)) & layouts.MASK64 for r in registers)
             trap["index"], trap["len"] = index, length
         return trap
@@ -276,6 +277,17 @@ class Run:
                 "run without --no-guard to check them" % decoder.unverified
             )
         return frames, location
+
+
+def trap_symbols(table):
+    """Every trap entry point: the ones we know, then any others in the binary."""
+    symbols = [layouts.TRAP_PREFIX + kind for kind in table["traps"]]
+    try:
+        listing = gdb.execute("info functions ^" + layouts.TRAP_PREFIX, to_string=True)
+    except gdb.error:
+        listing = ""
+    symbols += re.findall(r"(?<![\w.$])%s\w+(?![\w.$@])" % layouts.TRAP_PREFIX, listing)
+    return list(dict.fromkeys(symbols))
 
 
 def set_arguments(args):

@@ -69,6 +69,14 @@ class Traps(unittest.TestCase):
         result = report(binary("bounds"), "--break", after)
         self.assertEqual(result["status"], "trap")
 
+    def test_trap_missing_from_the_table(self):
+        path = scratch("overflow") + "-new-trap"
+        subprocess.run(["objcopy", "--redefine-sym", "__blood_trap_integer_overflow=__blood_trap_brand_new",
+                        binary("overflow"), path], check=True)
+        result = report(path)
+        self.assertEqual(result["trap"], {"kind": "brand_new", "symbol": "__blood_trap_brand_new"})
+        self.assertStopsAt(result, "overflow", "let sum = a + b", "overflow.add_small")
+
 
 @needs_gdb
 class OtherEndings(unittest.TestCase):

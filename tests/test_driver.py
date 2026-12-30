@@ -61,6 +61,18 @@ class ProgramArguments(WithoutGdb):
         self.gdb.execute.assert_not_called()
 
 
+class TrapSymbols(WithoutGdb):
+    def test_symbols_in_the_binary_are_added_to_the_known_ones(self):
+        self.gdb.execute.return_value = (
+            'All functions matching regular expression "^__blood_trap_":\n\nFile rt.blood:\n'
+            "12:\tstatic void __blood_trap_stack_overflow(void);\n\nNon-debugging symbols:\n"
+            "0x0000000000006d70  __blood_trap_bounds\n0x0000000000006d90  __blood_trap_poisoned\n"
+            "0x0000000000006da0  __blood_trap_poisoned.cold\n0x0000000000006db0  __blood_trap_far@plt\n")
+        self.assertEqual(self.driver.trap_symbols({"traps": ("bounds", "deadlock")}),
+                         ["__blood_trap_bounds", "__blood_trap_deadlock", "__blood_trap_stack_overflow",
+                          "__blood_trap_poisoned"])
+
+
 class Decoding(WithoutGdb):
     def decoder(self, **options):
         return self.decode.Decoder(LAYOUT, memory.Memory(None, None, LAYOUT), **options)

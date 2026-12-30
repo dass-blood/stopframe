@@ -48,7 +48,7 @@ Check `status`, `exit_code` and `warnings` instead of the exit code:
 - `status` is `trap`, `breakpoint`, `signal`, `timeout`, `exited`, `killed` or `stopped`.
 - `exited` with `exit_code: 101` and a warning about missing trap symbols means the trap was missed; rebuild with both `--dev` and `--symbols`.
 - `location` can be `null`, and both `location` and `frames` are omitted on `exited` and `killed`. Compare `breakpoint` with `location` because GDB slides breakpoints off lines that emit no instructions.
-- `trap` includes `kind` and `symbol` (`__blood_trap_*`); `__blood_trap_bounds` also includes `index` and `len` on supported targets (`__blood_trap_bounds_check` does not).
+- `trap` includes `kind` and `symbol` (`__blood_trap_*`); `__blood_trap_bounds` also includes `index` and `len` on supported targets with a known or forced layout (`__blood_trap_bounds_check` does not).
 - Special value shapes:
   - `{"unsupported": reason, "type": name}`: opaque or freed value, never zero or empty.
   - `{"items": [...], "len": N, "truncated": true}` (or `"text"` for `str`): clipped by `--max-items` or `--max-bytes`.

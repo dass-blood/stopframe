@@ -187,6 +187,12 @@ class UnknownRuntime(unittest.TestCase):
         got = values(report(path, "--layout", "0.0.25", *where))
         self.assertEqual((got["small"], got["nums"]), ("hello", [10, 20, 30]))
 
+    def test_trap_registers_are_not_read_until_a_layout_is_forced(self):
+        path = unknown_runtime("bounds")
+        self.assertEqual(report(path)["trap"], {"kind": "bounds_check", "symbol": "__blood_trap_bounds"})
+        self.assertEqual(report(path, "--layout", "0.0.25")["trap"],
+                         {"kind": "bounds_check", "symbol": "__blood_trap_bounds", "index": 7, "len": 3})
+
 
 if __name__ == "__main__":
     unittest.main()

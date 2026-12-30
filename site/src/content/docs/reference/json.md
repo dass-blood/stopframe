@@ -35,7 +35,7 @@ description: Read status-specific fields, layout matches, stack frames, source l
 
 ## Trap
 
-`trap.symbol` names the entry point. `trap.kind` normally removes the `__blood_trap_` prefix. The special symbol `__blood_trap_bounds` maps to `bounds_check` and supplies unsigned `index` and `len` on the two supported architectures. The separate `__blood_trap_bounds_check` symbol does not trigger register extraction.
+`trap.symbol` names the entry point. `trap.kind` normally removes the `__blood_trap_` prefix. The special symbol `__blood_trap_bounds` maps to `bounds_check` and supplies unsigned `index` and `len` on the two supported architectures when the layout is known or forced. The separate `__blood_trap_bounds_check` symbol does not trigger register extraction.
 
 Selected object from [bounds.blood](https://github.com/dass-blood/stopframe/blob/main/tests/fixtures/bounds.blood)
 
@@ -43,7 +43,7 @@ Selected object from [bounds.blood](https://github.com/dass-blood/stopframe/blob
 {"kind":"bounds_check","symbol":"__blood_trap_bounds","index":7,"len":3}
 ```
 
-See [the layout table](https://github.com/dass-blood/stopframe/blob/main/stopframe/layouts.py) for all trap suffixes.
+See [the layout table](https://github.com/dass-blood/stopframe/blob/main/stopframe/layouts.py) for the known trap suffixes. Other `__blood_trap_` functions in the binary are caught too.
 
 ## Location
 
