@@ -32,18 +32,27 @@ trap: integer_overflow
 #4 main  0x555555573aea
 ```
 
-Tested with Blood 0.0.25 on x86_64 and arm64 Linux, with GDB 15.1, 17.1 and 18.1. Older GDBs may work but I have not tried them.
+Tested with Blood 0.0.25 on x86_64 and arm64 Linux, with GDB 15.1, 17.1 and 18.1. Older GDBs may work, but the tests do not cover them. Before GDB 14, program arguments cannot contain line breaks.
 
 ## Install
 
-You need GDB built with Python support. There are no other dependencies.
+Version 0.1.1 is on PyPI, Homebrew and Scoop. Pick one:
 
 ```
-git clone https://github.com/dass-blood/stopframe
-stopframe/bin/stopframe --version
+pip install stopframe                       # PyPI
+brew install dass-blood/tap/stopframe       # Homebrew
 ```
 
-Run it from the clone, symlink `bin/stopframe` into your `PATH`, or `pip install ./stopframe`. Tagged versions also come as a wheel and as an archive per platform on the [releases page](https://github.com/dass-blood/stopframe/releases). Unpack one and run `bin/stopframe`. It needs Python 3.10 or later.
+On Windows, with Scoop:
+
+```
+scoop bucket add dass-blood https://github.com/dass-blood/scoop-bucket
+scoop install stopframe
+```
+
+You also need GDB built with Python support, which none of these install. Without Homebrew you need Python 3.10 or later too. Debugging itself only works on Linux, see [Other limits](#other-limits).
+
+There is nothing to build, so a clone works as well: run `bin/stopframe` from it or symlink that into your `PATH`. The [releases page](https://github.com/dass-blood/stopframe/releases) has the wheel and an archive per platform.
 
 Documentation: <https://dass-blood.github.io/stopframe/>
 
@@ -162,7 +171,7 @@ The limits of this:
 - Use `--dev --symbols`. `--release --symbols` works, but expect optimised-out values and breakpoints that slide to a later line.
 - Only the thread that stopped is shown.
 - If a line has no code, GDB moves the breakpoint to the next one that does. Compare `breakpoint` (what you asked for) with `location`.
-- Blood's debug info does not record the compiler version. stopframe recognises 0.0.25 by the content hashes in two runtime symbol names. On any other version it says so and refuses strings and sequences; `--layout 0.0.25` overrides that, at your own risk.
+- Blood's debug info does not record the compiler version. stopframe recognises 0.0.25 by the content hashes in two runtime symbol names. On any other version it says so, still stops at every trap it finds, and refuses strings, sequences and the index and length of a bounds trap; `--layout 0.0.25` overrides that, at your own risk.
 
 ## Tests
 

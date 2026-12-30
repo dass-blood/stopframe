@@ -4,20 +4,21 @@ import Workbench from './Workbench.astro';
 import Command from './Command.astro';
 const base = import.meta.env.BASE_URL;
 const installs = [
+  ['pip', 'v0.1.1 from PyPI, in an active virtual environment', 'pip install stopframe\nstopframe --version'],
+  [
+    'Homebrew',
+    'v0.1.1 for macOS and Linux',
+    'brew install dass-blood/tap/stopframe\nstopframe --version',
+  ],
+  [
+    'Scoop',
+    'v0.1.1 for Windows',
+    'scoop bucket add dass-blood https://github.com/dass-blood/scoop-bucket\nscoop install stopframe\nstopframe --version',
+  ],
   [
     'Source',
     'In an empty directory with Git',
     'git clone https://github.com/dass-blood/stopframe\nstopframe/bin/stopframe --version',
-  ],
-  [
-    'pip',
-    'In an active virtual environment with Git',
-    'python3 -m pip install git+https://github.com/dass-blood/stopframe.git\nstopframe --version',
-  ],
-  [
-    'Archive',
-    'Build the standalone Linux x86_64 archive from the v0.1.0 source directory',
-    'python3 tools/archive.py build linux-x86_64\ntar -xzf dist/stopframe-0.1.0-linux-x86_64.tar.gz\nstopframe-0.1.0-linux-x86_64/bin/stopframe --version',
   ],
 ];
 const tasks = [
@@ -57,11 +58,11 @@ const tasks = [
         </button>
       ))}
     </div>
-    {installs.map(([, hint, cmd], i) => (
+    {installs.map(([name, hint, cmd], i) => (
       <div class="instructions" hidden={i !== 0}>
         <p>
           {hint}
-          {i === 2 && (
+          {name === 'Source' && (
             <>
               {' '}
               · <a href="https://github.com/dass-blood/stopframe/releases">Releases ↗</a>
@@ -135,6 +136,7 @@ const tasks = [
   }
   .methods {
     display: flex;
+    flex-wrap: wrap;
     margin-top: 1rem;
     gap: 0.3rem;
   }

@@ -1,9 +1,9 @@
 ---
 title: Installation
-description: Check GDB and Python, run from a clone or install a wheel or platform archive.
+description: Check GDB and Python, then install from PyPI, Homebrew or Scoop, or run from a clone.
 ---
 
-Run stopframe directly from a checkout for the shortest path to the example programs.
+Version 0.1.1 is on PyPI, Homebrew and Scoop. Run from a checkout for the shortest path to the example programs.
 
 ## Check prerequisites
 
@@ -22,6 +22,38 @@ ld.lld --version
 
 The third command must print a Python version. GDB embeds its own interpreter. Installing Python in a virtual environment cannot add Python support to GDB. See [missing Python support](../guides/troubleshooting/#gdb-left-no-report) if it fails.
 
+## From PyPI
+
+The [package](https://pypi.org/project/stopframe/) has no dependencies. In an active virtual environment, run the following.
+
+```sh
+python3 -m pip install stopframe
+stopframe --version
+```
+
+Outside one, `pipx install stopframe` or `uv tool install stopframe` puts the command on your `PATH`.
+
+## With Homebrew
+
+The [tap](https://github.com/dass-blood/homebrew-tap) covers macOS and Linux on x86_64 and arm64. It brings its own Python. Install GDB separately.
+
+```sh
+brew install dass-blood/tap/stopframe
+stopframe --version
+```
+
+## With Scoop
+
+On Windows, add the [bucket](https://github.com/dass-blood/scoop-bucket) once, then install.
+
+```powershell
+scoop bucket add dass-blood https://github.com/dass-blood/scoop-bucket
+scoop install stopframe
+stopframe --version
+```
+
+Debugging needs Linux. See [platform support](../compatibility/platforms/) for what works on macOS and Windows.
+
 ## From source
 
 In an empty directory with Git installed, clone the repository. Add the launcher to the current shell.
@@ -36,14 +68,14 @@ stopframe --version
 Expected output for this checkout
 
 ```text
-stopframe 0.1.0
+stopframe 0.1.1
 ```
 
 There are no third-party Python runtime dependencies. Keep the launcher beside the package. Close the shell to undo the `PATH` change.
 
-## Install with pip
+## Install a checkout or a wheel
 
-To install into a dedicated environment, start in the repository root with Python's `venv` and pip available.
+To install a checkout into a dedicated environment, start in the repository root with Python's `venv` and pip available.
 
 ```sh
 python3 -m venv .venv
@@ -52,7 +84,7 @@ python3 -m pip install .
 stopframe --version
 ```
 
-To use a wheel from [Releases](https://github.com/dass-blood/stopframe/releases), download the wheel for the tag you want, when available. In a directory containing just that wheel, with the environment active, run the following.
+To use a wheel from [Releases](https://github.com/dass-blood/stopframe/releases), download the wheel for the tag you want. In a directory containing just that wheel, with the environment active, run the following.
 
 ```sh
 python3 -m pip install ./stopframe-*.whl
@@ -65,11 +97,11 @@ Check the printed version against the tag. Run `deactivate` when finished.
 
 The [archive builder](https://github.com/dass-blood/stopframe/blob/main/tools/archive.py) bundles the launcher and Python files in a directory. GDB must be able to source the scripts from disk. Keep the whole directory together. You still need Python and GDB.
 
-For example, after downloading the Linux x86_64 archive for v0.1.0 from Releases when available, run these commands in the download directory. For arm64, replace `x86_64` with `arm64`.
+For example, after downloading the Linux x86_64 archive for v0.1.1 from [Releases](https://github.com/dass-blood/stopframe/releases/tag/v0.1.1), run these commands in the download directory. For arm64, replace `x86_64` with `arm64`.
 
 ```sh
-tar -xzf stopframe-0.1.0-linux-x86_64.tar.gz
-export PATH="$PWD/stopframe-0.1.0-linux-x86_64/bin:$PATH"
+tar -xzf stopframe-0.1.1-linux-x86_64.tar.gz
+export PATH="$PWD/stopframe-0.1.1-linux-x86_64/bin:$PATH"
 stopframe --version
 ```
 

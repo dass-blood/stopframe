@@ -9,12 +9,16 @@ Runs a Blood binary under GDB on Linux (x86_64 and arm64), stops at the first tr
 
 ## Install
 
+Version 0.1.1 is on PyPI, Homebrew and Scoop:
+
 ```sh
-git clone https://github.com/dass-blood/stopframe
-stopframe/bin/stopframe --version
+pip install stopframe
+brew install dass-blood/tap/stopframe
+scoop bucket add dass-blood https://github.com/dass-blood/scoop-bucket
+scoop install stopframe
 ```
 
-Or `pip install ./stopframe`, or unpack a release archive from `https://github.com/dass-blood/stopframe/releases`. Set `STOPFRAME_GDB` if GDB is not `gdb` on `PATH`.
+Or clone `https://github.com/dass-blood/stopframe` and run `bin/stopframe`, or unpack an archive from its releases page. None of these install GDB. Set `STOPFRAME_GDB` if GDB is not `gdb` on `PATH`.
 
 ## Run and inspect
 
@@ -74,7 +78,7 @@ Appending `stopframe gdb-init` to `~/.gdbinit` loads the pretty-printers and set
 
 ## MCP
 
-`stopframe mcp` serves two stdio tools (strict schema; unknown arguments return JSON-RPC `-32602`):
+`stopframe mcp` serves two stdio tools (strict schema; unknown arguments return JSON-RPC `-32602`; at most 1 MiB per line and 50 requests per batch):
 
 - `inspect_trap`: `{"binary": "...", "args": [...], "timeout": 30}`
 - `inspect_breakpoint`: `{"binary": "...", "location": "file:line", "args": [...], "timeout": 30}`

@@ -14,7 +14,7 @@ python3 -m unittest discover -s tests -v
 
 What runs depends on what you have:
 
-- **Without GDB or Blood**, or on macOS and Windows, you get the byte-level tests in `test_layouts.py`, the MCP protocol and the command line. This takes a couple of seconds. Everything else is reported as skipped.
+- **Without GDB or Blood**, or on macOS and Windows, you get the byte-level tests in `test_layouts.py`, the driver and decoder rules in `test_driver.py`, the MCP protocol and the command line. This takes a couple of seconds. Everything else is reported as skipped.
 - **On Linux with both on `PATH`**, the programs in `tests/fixtures` are compiled and debugged for real. This takes under a minute. If `blood` is somewhere else, set `BLOOD=/path/to/blood`.
 
 Set `STOPFRAME_FULL=1` to run everything whether or not the tools are found. CI does this so that a broken GDB install fails instead of skipping. Run the full set before sending changes to `driver.py`, `decode.py`, `printers.py` or `memory.py`, because the quick tests barely touch them.
