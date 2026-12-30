@@ -4,11 +4,15 @@ import io
 import json
 import os
 import subprocess
+import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
 from support import STOPFRAME, binary, cli, environ, line, needs_gdb, other_stopframe
+
+from stopframe import mcp
 
 
 def gdb_session(fixture, text, *commands, env=None):
@@ -65,6 +69,33 @@ class GdbPrinters(unittest.TestCase):
         self.assertIn("$1 = Vec_u64 len=5000 = {0, 1, 2, 3...}", out)
 
 
+
+class OutputTail(unittest.TestCase):
+    def run_python(self, code):
+        with mcp.Tail(100) as output:
+            subprocess.run([sys.executable, "-c", code], stdout=output, check=True)
+        return output.kept
+
+    def test_keeps_the_last_bytes_only(self):
+        self.assertEqual(self.run_python("print('short', end='')"), b"short")
+        self.assertEqual(self.run_python("print('x' * 5000000 + 'end', end='')"), b"x" * 97 + b"end")
+
+    def test_never_holds_more(self):
+        with mcp.Tail(100) as output:
+            for _ in range(50):
+                os.write(output.fileno(), b"y" * 10000)
+                self.assertLessEqual(len(output.kept), 100 + len(output.mark))
+        self.assertEqual(output.kept, b"y" * 100)
+
+    @unittest.skipIf(sys.platform == "win32", "needs a shell")
+    def test_process_left_behind_does_not_block(self):
+        started = time.monotonic()
+        with mcp.Tail(100) as output:
+            subprocess.run(["sh", "-c", "sleep 20 & echo done"], stdout=output, check=True)
+        self.assertEqual(output.kept, b"done\n")
+        self.assertLess(time.monotonic() - started, 10)
+
+
 class Mcp(unittest.TestCase):
     def talk(self, *messages, env=None):
         data = b"".join(m if isinstance(m, bytes) else json.dumps(m).encode() + b"\n" for m in messages)
@@ -78,7 +109,6 @@ class Mcp(unittest.TestCase):
         return reply
 
     def test_internal_error_does_not_end_the_session(self):
-        from stopframe import mcp
         requests = io.BytesIO(b'{"id":1,"method":"tools/call"}\n{"id":2,"method":"ping"}\n')
         output = io.BytesIO()
         with (mock.patch.object(mcp, "call_tool", side_effect=RuntimeError),
@@ -95,6 +125,54 @@ class Mcp(unittest.TestCase):
             {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
         self.assertEqual(first["result"]["protocolVersion"], "2025-03-26")
         self.assertEqual([t["name"] for t in second["result"]["tools"]], ["inspect_trap", "inspect_breakpoint"])
+
+    def test_params_must_be_an_object(self):
+        ping = {"jsonrpc": "2.0", "id": 1, "method": "ping"}
+        for params in ([], "", 0, False, [1], "x"):
+            with self.subTest(params):
+                self.assertEqual(mcp.answer(dict(ping, params=params))["error"],
+                                 {"code": -32602, "message": "params must be an object"})
+        for message in (ping, dict(ping, params=None), dict(ping, params={})):
+            self.assertEqual(mcp.answer(message)["result"], {})
+
+    def test_long_lines_are_refused(self):
+        ping = b'{"jsonrpc": "2.0", "id": 1, "method": "ping"}'
+        longest = ping.ljust(mcp.MAX_LINE - 1) + b"\n"
+        first, second, third, last = self.talk(longest, b" " + longest, b"x" * (3 * mcp.MAX_LINE) + b"\n", ping)
+        for reply in (first, last):
+            self.assertEqual(reply["result"], {})
+        for reply in (second, third):
+            self.assertEqual((reply["id"], reply["error"]["code"]), (None, -32600))
+            self.assertIn("longer than", reply["error"]["message"])
+
+    def test_large_batches_are_refused(self):
+        ping = {"jsonrpc": "2.0", "id": 1, "method": "ping"}
+        full, over = self.talk([ping] * mcp.MAX_BATCH, [ping] * (mcp.MAX_BATCH + 1))
+        self.assertEqual(len(full), mcp.MAX_BATCH)
+        self.assertEqual(over["error"]["code"], -32600)
+
+    def test_client_that_went_away(self):
+        class Closed(io.BytesIO):
+            def flush(self):
+                raise BrokenPipeError
+
+        ping = b'{"id": 1, "method": "ping"}\n'
+        self.assertEqual(mcp.serve(io.BytesIO(ping * 2), Closed()), 0)
+
+    @unittest.skipIf(sys.platform == "win32", "Windows reports a closed pipe differently")
+    def test_closed_output_ends_the_server_quietly(self):
+        with subprocess.Popen(STOPFRAME + ["mcp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE) as server:
+            server.stdout.close()
+            _, errors = server.communicate(b'{"id": 1, "method": "ping"}\n', timeout=60)
+        self.assertEqual((server.returncode, errors), (0, b""))
+
+    @needs_gdb
+    def test_output_is_cut_to_its_end(self):
+        result = self.call("inspect_trap", binary="/bin/sh",
+                           args=["-c", "yes | head -c 3000000; echo the end"])["result"]
+        output = json.loads(result["content"][0]["text"])["output"]
+        self.assertEqual((len(output), output[-10:]), (4096, "y\nthe end\n"))
 
     @needs_gdb
     def test_inspect_trap(self):

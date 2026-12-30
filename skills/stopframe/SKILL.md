@@ -83,6 +83,6 @@ When `isError` is `false`, `content[0].text` is the JSON report plus `output` (t
 
 - Stale values: Blood frees owners right after their last use while DWARF keeps them in scope. stopframe runs with `BLOOD_RT_GUARD=1` so freed heap values report `dropped: its memory has been freed`; break at or before the last use rather than passing `--no-guard`. Very long runs can eventually reuse guard addresses, and moved inline/static strings or scalars may still show their previous value.
 - Linux only (x86_64 and arm64): heap liveness checks read `/proc`. CodeLLDB and LLDB are not supported.
-- Only the stopping thread is shown, up to 64 frames, and decoding stops past depth 8.
+- Only the stopping thread is shown, up to 64 frames, and decoding stops past depth 8 or at a pointer cycle.
 - Unused arguments and some local views or slices are omitted by Blood's DWARF and cannot be listed.
 - On unrecognised Blood versions, stopframe refuses layout-dependent strings, vectors, buffers, slices and views unless `--layout 0.0.25` is given.

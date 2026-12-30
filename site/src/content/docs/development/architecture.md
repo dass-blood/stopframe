@@ -18,6 +18,6 @@ The command line and MCP server share one inspection path. GDB loads a Python dr
 
 [gdb_init.py](https://github.com/dass-blood/stopframe/blob/main/stopframe/gdb_init.py) registers [printers.py](https://github.com/dass-blood/stopframe/blob/main/stopframe/printers.py). The lookup function limits the printers to object files with Blood runtime symbols. GDB requests children of a sequence as it needs them.
 
-[mcp.py](https://github.com/dass-blood/stopframe/blob/main/stopframe/mcp.py) validates tool arguments and calls `cli.inspect`. It captures output in a temporary file so program output cannot become a protocol response.
+[mcp.py](https://github.com/dass-blood/stopframe/blob/main/stopframe/mcp.py) validates tool arguments and calls `cli.inspect`. It reads program output through a pipe, so it cannot become a protocol response, and keeps the last 4096 bytes in memory.
 
 [Add a runtime fingerprint →](../fingerprints/)

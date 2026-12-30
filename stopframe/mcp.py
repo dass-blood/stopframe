@@ -1,9 +1,10 @@
 """MCP server over stdio: one JSON-RPC message per line."""
 
 import json
+import os
 import subprocess
 import sys
-import tempfile
+import threading
 import traceback
 
 from . import __version__, cli
@@ -11,6 +12,8 @@ from . import __version__, cli
 PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_TIMEOUT = 30
 OUTPUT_TAIL = 4096
+MAX_LINE = 1 << 20  # bytes in one message or batch
+MAX_BATCH = 50
 
 _COMMON = {
     "binary": {"type": "string", "description": "Path to a program built with blood build --dev --symbols"},
@@ -45,6 +48,41 @@ class RpcError(Exception):
         self.code = code
 
 
+class Tail:
+    """A pipe to give a program as its output. Keeps only the last bytes."""
+
+    def __init__(self, limit):
+        self.limit = limit
+        self.kept = b""
+        # Written after the program has ended. A process it left behind can
+        # hold the pipe open, so waiting for the end of the pipe could hang.
+        self.mark = os.urandom(16)
+        self.read_end, self.write_end = os.pipe()
+        self.thread = threading.Thread(target=self._drain, daemon=True)
+        self.thread.start()
+
+    def fileno(self):
+        return self.write_end
+
+    def _drain(self):
+        while chunk := os.read(self.read_end, 1 << 16):
+            data = self.kept + chunk
+            end = data.find(self.mark)
+            if end >= 0:
+                self.kept = data[:end][-self.limit:]
+                return
+            self.kept = data[-self.limit - len(self.mark):]
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        os.write(self.write_end, self.mark)
+        self.thread.join()
+        os.close(self.write_end)
+        os.close(self.read_end)
+
+
 def check_arguments(tool, arguments):
     schema = tool["inputSchema"]
     if not isinstance(arguments, dict):
@@ -74,16 +112,14 @@ def call_tool(params):
     check_arguments(tool, arguments)
     breaks = [arguments["location"]] if "location" in arguments else []
     # The program must not write into the protocol stream or read from it.
-    with tempfile.TemporaryFile() as output:
-        try:
+    try:
+        with Tail(OUTPUT_TAIL) as output:
             report = cli.inspect(arguments["binary"], arguments.get("args", ()), breaks,
                                  timeout=arguments.get("timeout", DEFAULT_TIMEOUT),
                                  stdin=subprocess.DEVNULL, output=output)
-        except cli.Error as e:
-            return {"content": [{"type": "text", "text": str(e)}], "isError": True}
-        size = output.seek(0, 2)
-        output.seek(max(0, size - OUTPUT_TAIL))
-        report["output"] = output.read().decode("utf-8", "replace")
+    except cli.Error as e:
+        return {"content": [{"type": "text", "text": str(e)}], "isError": True}
+    report["output"] = output.kept.decode("utf-8", "replace")
     text = json.dumps(report)
     return {"content": [{"type": "text", "text": text}], "isError": False}
 
@@ -112,6 +148,8 @@ def handle(line):
     except (ValueError, RecursionError):
         return failure(None, -32700, "not JSON")
     if isinstance(message, list) and message:  # a batch, part of 2025-03-26
+        if len(message) > MAX_BATCH:
+            return failure(None, -32600, "more than %d requests in a batch" % MAX_BATCH)
         return [reply for reply in map(answer, message) if reply is not None] or None
     return answer(message)
 
@@ -121,7 +159,9 @@ def answer(message):
         return failure(None, -32600, "not a request")
     if "id" not in message:
         return None
-    params = message.get("params") or {}
+    params = message.get("params")
+    if params is None:
+        params = {}
     if not isinstance(params, dict):
         return failure(message["id"], -32602, "params must be an object")
     try:
@@ -139,13 +179,43 @@ def failure(request_id, code, message):
     return {"jsonrpc": "2.0", "id": request_id, "error": {"code": code, "message": message}}
 
 
-def serve(reader, writer):
-    """Answer requests from one binary stream on another until the end of input."""
-    for line in reader:
-        if not line.strip():
+def messages(reader):
+    """The lines of a binary stream, with None for each one that is too long."""
+    while line := reader.readline(MAX_LINE + 1):
+        if len(line) <= MAX_LINE:
+            yield line
             continue
-        reply = handle(line)
-        if reply is not None:
+        while line and not line.endswith(b"\n"):
+            line = reader.readline(MAX_LINE)
+        yield None
+
+
+def serve(reader, writer):
+    """Answer requests from one binary stream on another until either one closes."""
+    for line in messages(reader):
+        if line is None:
+            reply = failure(None, -32600, "message longer than %d bytes" % MAX_LINE)
+        elif line.strip():
+            reply = handle(line)
+        else:
+            continue
+        if reply is None:
+            continue
+        try:
             writer.write(json.dumps(reply).encode() + b"\n")
             writer.flush()
+        except BrokenPipeError:  # the client has gone
+            discard(writer)
+            break
     return 0
+
+
+def discard(writer):
+    """Send what is still buffered nowhere, or Python complains about it on exit."""
+    try:
+        target = writer.fileno()
+    except OSError:  # not a real file
+        return
+    null = os.open(os.devnull, os.O_WRONLY)
+    os.dup2(null, target)
+    os.close(null)
