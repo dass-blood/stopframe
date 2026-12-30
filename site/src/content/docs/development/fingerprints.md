@@ -28,7 +28,7 @@ Read the 32 hex digits after the final `$` in each runtime symbol. The reference
 | `str_free_val` | `a33ad74bf3df0b1d99e95b1e8d6d1070` |
 | `buf_free_bytes` | `651ef464213c4dc5f4181db992a69024` |
 
-The matcher checks every fingerprint it finds. A binary containing just one of these symbols can match. Check both when reviewing a compiler change.
+The matcher checks every fingerprint it finds. One that disagrees makes the runtime unknown. A binary containing just one of these symbols can match. Check both when reviewing a compiler change.
 
 ## Validate a row
 

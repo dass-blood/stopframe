@@ -1,10 +1,9 @@
 """What breakpoints show: right values, or an explicit refusal."""
 
-import shutil
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 
-from support import binary, line, needs_gdb, report, scratch, stop_at, values
+from support import binary, line, needs_gdb, report, stop_at, unknown_runtime, values
 
 FREED = "dropped: its memory has been freed"
 
@@ -132,14 +131,7 @@ class StaleValues(unittest.TestCase):
 @needs_gdb
 class UnknownRuntime(unittest.TestCase):
     def test_strings_are_refused_until_a_layout_is_forced(self):
-        path = scratch("values")
-        shutil.copy(binary("values"), path)
-        with open(path, "rb") as f:
-            data = f.read()
-        known = b"str_free_val$a33ad74bf3df0b1d"
-        self.assertIn(known, data)
-        with open(path, "wb") as f:
-            f.write(data.replace(known, b"str_free_val$" + b"0" * 16))
+        path = unknown_runtime("values")
         where = ["--break", "values.blood:%d" % line("values", "let t = sum(nums)")]
 
         result = report(path, *where)

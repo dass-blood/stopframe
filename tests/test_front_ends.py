@@ -4,18 +4,21 @@ import io
 import json
 import os
 import subprocess
+import shlex
+import shutil
 import sys
 import tempfile
 import time
 import unittest
 from unittest import mock
 
-from support import STOPFRAME, binary, cli, environ, line, needs_gdb, other_stopframe
+from support import (STOPFRAME, binary, cli, environ, line, needs_gdb, other_stopframe, scratch,
+                     unknown_runtime)
 
 from stopframe import mcp
 
 
-def gdb_session(fixture, text, *commands, env=None):
+def gdb_session(fixture, text, *commands, env=None, path=None):
     init = cli("gdb-init").stdout
     with tempfile.NamedTemporaryFile("w", suffix=".gdb") as script:
         script.write(init)
@@ -24,7 +27,7 @@ def gdb_session(fixture, text, *commands, env=None):
                 "-ex", "break %s.blood:%d" % (fixture, line(fixture, text)), "-ex", "run"]
         for command in commands:
             argv += ["-ex", command]
-        return subprocess.run(argv + [binary(fixture)], capture_output=True, text=True, timeout=60,
+        return subprocess.run(argv + [path or binary(fixture)], capture_output=True, text=True, timeout=60,
                               env=env).stdout
 
 
@@ -68,6 +71,23 @@ class GdbPrinters(unittest.TestCase):
         out = gdb_session("churn", "end + live.len()", "set print elements 4", "print big")
         self.assertIn("$1 = Vec_u64 len=5000 = {0, 1, 2, 3...}", out)
 
+
+    def test_program_rebuilt_during_the_session(self):
+        path = scratch("values") + "-rebuilt"
+        shutil.copy(unknown_runtime("values"), path)
+        os.utime(path, (1, 1))
+        replace = "shell cp --remove-destination %s" % shlex.join([binary("values"), path])
+        out = gdb_session("values", "let t = sum(nums)", "print small", replace, "file " + path, "run",
+                          "print small", path=path)
+        self.assertIn("$1 = <unsupported: unrecognised Blood runtime version>", out)
+        self.assertIn('$2 = "hello"', out)
+
+    def test_register_forgets_the_page_map(self):
+        look = "python print('page map:', sys.modules['stopframe.printers']._memory is not None)"
+        out = gdb_session("values", "let t = sum(nums)", "python import sys", "print nums", look,
+                          "python sys.modules['stopframe.printers'].register('0.0.25')", look)
+        self.assertEqual([w for w in out.splitlines() if w.startswith("page map")],
+                         ["page map: True", "page map: False"])
 
 
 class OutputTail(unittest.TestCase):

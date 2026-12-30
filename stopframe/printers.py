@@ -19,6 +19,15 @@ def _forget_memory(_event=None):
     _memory = None
 
 
+def _forget_versions(event):
+    """Look at a file again when it is loaded, as it may have been rebuilt."""
+    loaded = getattr(event, "new_objfile", None)
+    if loaded is None:
+        _versions.clear()
+    else:
+        _versions.pop(loaded.filename, None)
+
+
 def _objfile_layout(filename):
     """The layout for a file, None for an unknown runtime, False if not Blood."""
     if filename not in _versions:
@@ -138,7 +147,10 @@ def register(layout=None):
         raise gdb.GdbError("stopframe: no layout for Blood %s" % layout)
     _forced = layout
     _versions.clear()
+    _forget_memory()
     if lookup not in gdb.pretty_printers:
         gdb.pretty_printers.insert(0, lookup)
         for event in (gdb.events.stop, gdb.events.cont, gdb.events.memory_changed, gdb.events.exited):
             event.connect(_forget_memory)
+        for event in (gdb.events.new_objfile, gdb.events.clear_objfiles):
+            event.connect(_forget_versions)

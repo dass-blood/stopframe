@@ -63,6 +63,8 @@ DEFAULT = "0.0.25"
 TRAP_PREFIX = "__blood_trap_"
 
 _FINGERPRINT = re.compile(rb"blood\$std\.rt\.(str_free_val|buf_free_bytes)\$([0-9a-f]{32})\0")
+_LONGEST = 128  # more than any match of the above
+_CHUNK = 1 << 20
 
 
 def identify(data):
@@ -72,21 +74,36 @@ def identify(data):
     runtime is there but its hashes match no row, "absent" when there is no
     Blood runtime symbol at all (stripped, or not a Blood program).
     """
-    found = {}
-    for m in _FINGERPRINT.finditer(data):
-        found[m.group(1).decode()] = m.group(2).decode()
+    return _match(_digests(data))
+
+
+def identify_file(path):
+    """identify() for a file, without holding all of it in memory."""
+    found = set()
+    tail = b""
+    with open(path, "rb") as f:
+        while chunk := f.read(_CHUNK):
+            data = tail + chunk
+            found |= _digests(data)
+            # A symbol cut in two is whole in the next round.
+            tail = data[-_LONGEST:]
+    return _match(found)
+
+
+def _digests(data):
+    """The (symbol, hash) pairs in some bytes."""
+    return {(m.group(1).decode(), m.group(2).decode()) for m in _FINGERPRINT.finditer(data)}
+
+
+def _match(found):
     if not found:
         return None, "absent"
     for version, layout in LAYOUTS.items():
         want = layout["fingerprints"]
-        if all(want[name] == digest for name, digest in found.items()):
+        # Every hash has to agree: one that does not means a second runtime.
+        if all(want[name] == digest for name, digest in found):
             return version, "fingerprint"
     return None, "unknown"
-
-
-def identify_file(path):
-    with open(path, "rb") as f:
-        return identify(f.read())
 
 
 class BadLayout(Exception):

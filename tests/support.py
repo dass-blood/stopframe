@@ -92,6 +92,20 @@ def environ(**changes):
     return dict(os.environ, **changes)
 
 
+def unknown_runtime(name):
+    """A copy of a fixture whose runtime hash is not in the layout table."""
+    path = scratch(name) + "-unknown"
+    with open(binary(name), "rb") as f:
+        data = f.read()
+    known = b"str_free_val$a33ad74bf3df0b1d"
+    if known not in data:
+        raise AssertionError("%s has no runtime hash" % name)
+    with open(path, "wb") as f:
+        f.write(data.replace(known, b"str_free_val$" + b"0" * 16))
+    shutil.copymode(binary(name), path)
+    return path
+
+
 def other_stopframe():
     """A directory with an unrelated package of the same name, for PYTHONPATH."""
     path = scratch("other_stopframe")

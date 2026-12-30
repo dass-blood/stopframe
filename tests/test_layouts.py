@@ -3,7 +3,10 @@
 import os
 import struct
 import sys
+import tempfile
+import tracemalloc
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -51,6 +54,32 @@ class Identify(unittest.TestCase):
         self.assertEqual(layouts.identify(known), ("0.0.25", "fingerprint"))
         self.assertEqual(layouts.identify(known + self.symbol("str_free_val", "0" * 32)), (None, "unknown"))
         self.assertEqual(layouts.identify(b"\x7fELF nothing here"), (None, "absent"))
+
+    def test_conflicting_hash_anywhere_is_unknown(self):
+        known = b"".join(self.symbol(n, d) for n, d in LAYOUT["fingerprints"].items())
+        for name in LAYOUT["fingerprints"]:
+            other = self.symbol(name, "0" * 32)
+            for data in (other + known, known + other, known + other + known):
+                self.assertEqual(layouts.identify(data), (None, "unknown"))
+
+    def test_symbol_across_two_reads(self):
+        known = self.symbol("str_free_val", LAYOUT["fingerprints"]["str_free_val"])
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(layouts, "_CHUNK", 200):
+            path = os.path.join(tmp, "program")
+            for before in range(100, 210):
+                with open(path, "wb") as f:
+                    f.write(b"x" * before + known + b"x" * 500)
+                self.assertEqual(layouts.identify_file(path), ("0.0.25", "fingerprint"), before)
+
+    def test_large_files_are_not_held_in_memory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "program")
+            with open(path, "wb") as f:
+                f.truncate(64 << 20)
+            tracemalloc.start()
+            self.addCleanup(tracemalloc.stop)
+            self.assertEqual(layouts.identify_file(path), (None, "absent"))
+            self.assertLess(tracemalloc.get_traced_memory()[1], 8 << 20)
 
 
 class FakeMemory(memory.Memory):
