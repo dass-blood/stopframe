@@ -85,7 +85,10 @@ class Memory:
 
     def _guarded(self, addr, size):
         i = self._index(addr + max(size, 1) - 1)
-        end = self.maps[i][1]
+        _, end, perms = self.maps[i]
+        # Read-only parts of a program can have such a gap after them too.
+        if "w" not in perms:
+            return False
         if end - (addr + size) > GUARD_SLACK or i + 1 >= len(self.maps):
             return False
         start, _, perms = self.maps[i + 1]

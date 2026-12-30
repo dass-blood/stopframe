@@ -28,7 +28,7 @@ Line 30 calls `sum(nums)`. By line 31 the runtime has dropped the buffer. Move t
 
 By default, `run` sets `BLOOD_RT_GUARD=1` in the process it starts. The runtime places an inaccessible page after each allocation. When it frees an allocation it makes the block inaccessible too.
 
-For a native connection, stopframe reads `/proc/PID/maps`. It checks that an owned block is readable and ends within 128 bytes of the adjoining guard page. It rejects freed or unmapped memory. If it cannot establish that an owned block is live, guarded inspection refuses the value. Borrowed ranges get a readability check.
+For a native connection, stopframe reads `/proc/PID/maps`. It checks that an owned block is readable and writable and ends within 128 bytes of the adjoining guard page. It rejects freed or unmapped memory. If it cannot establish that an owned block is live, guarded inspection refuses the value. Borrowed ranges get a readability check.
 
 Guard pages cost time and at least a page per block. Addresses can eventually be reused. A stale pointer can then point into a new live allocation.
 

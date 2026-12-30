@@ -103,6 +103,11 @@ class Blocks(unittest.TestCase):
         # Too far from the guard page: not a block the guard allocator made.
         self.assertEqual(mem.block(0x10100, 40), memory.UNVERIFIED)
 
+    def test_read_only_data_before_a_gap_is_not_a_block(self):
+        for perms in ("r--p", "r-xp"):
+            mem = FakeMemory(self.GUARDED.replace("rw-p", perms), {0x10FD0: (0, 0)})
+            self.assertEqual(mem.block(0x10FD0, 40), memory.UNVERIFIED)
+
     def test_free_list(self):
         a, b = 0x10040, 0x10080
         words = {a: (a >> 12, 1), b: (a ^ (b >> 12), 2)}
