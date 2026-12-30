@@ -1,9 +1,10 @@
 """What breakpoints show: right values, or an explicit refusal."""
 
+import shutil
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 
-from support import binary, line, needs_gdb, report, stop_at, unknown_runtime, values
+from support import binary, compiled, line, needs_gdb, report, stop_at, unknown_runtime, values
 
 FREED = "dropped: its memory has been freed"
 
@@ -71,6 +72,48 @@ class Values(unittest.TestCase):
         got = values(stop_at("values", "let t = sum(nums)", "--max-bytes", "8"))
         self.assertEqual(got["long"], {"text": "seed-thi", "len": 51, "truncated": True})
         self.assertEqual(got["small"], "hello")
+        self.assertEqual(got["edge"], {"text": "12345678", "len": 23, "truncated": True})
+
+
+
+@needs_gdb
+@unittest.skipUnless(shutil.which("cc"), "needs a C compiler")
+class Pointers(unittest.TestCase):
+    def test_cycles_end_at_once(self):
+        path = compiled("cycle", """
+            struct node { struct node *next[6]; };
+            static int stop(struct node *ring) { return ring != 0; }
+            int main(void) {
+                struct node a, b;
+                for (int i = 0; i < 6; i++) { a.next[i] = &b; b.next[i] = &a; }
+                return stop(&a);
+            }
+        """)
+        cycle = {"unsupported": "cycle", "type": "view node"}
+        got = values(report(path, "--break", "cycle.c:3"))
+        self.assertEqual(got["ring"], {"next": [{"next": [cycle] * 6}] * 6})
+
+    def test_same_target_twice_is_not_a_cycle(self):
+        path = compiled("twice", """
+            struct leaf { _Bool ok; };
+            struct pair { struct leaf *a, *b; };
+            static int stop(struct pair *p) { return p != 0; }
+            int main(void) {
+                struct leaf l = { 1 };
+                struct pair p = { &l, &l };
+                return stop(&p);
+            }
+        """)
+        got = values(report(path, "--break", "twice.c:4"))
+        self.assertEqual(got["p"], {"a": {"ok": True}, "b": {"ok": True}})
+
+    def test_target_without_a_size(self):
+        path = compiled("empty", """
+            struct nothing {};
+            static int stop(struct nothing *made_up) { return made_up != 0; }
+            int main(void) { return stop((struct nothing *) 8); }
+        """)
+        self.assertEqual(values(report(path, "--break", "empty.c:3"))["made_up"], {})
 
 
 @needs_gdb

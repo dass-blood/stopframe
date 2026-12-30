@@ -10,7 +10,7 @@ import gdb
 
 from . import layouts, memory
 
-INTS = ("u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64")
+INTS = ("u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "usize", "isize")
 FLOATS = ("f16", "f32", "f64")
 
 
@@ -123,6 +123,7 @@ class Decoder:
         self.max_bytes = max_bytes
         self.max_depth = max_depth
         self.unverified = 0
+        self._following = set()  # (address, type) of each pointer above the current value
 
     def decode(self, value, depth=0):
         name = "?"
@@ -152,6 +153,8 @@ class Decoder:
             return byte == 1
         if code == gdb.TYPE_CODE_INT and t.name in INTS:
             return int(value)
+        if code in (gdb.TYPE_CODE_CHAR, gdb.TYPE_CODE_INT) and t.name == "char":
+            return character(int(value), t.sizeof)
         if code == gdb.TYPE_CODE_FLT and t.name in FLOATS:
             number = float(value)
             # JSON has no spelling for these.
@@ -194,8 +197,16 @@ class Decoder:
         addr = int(value)
         if addr == 0:
             raise Unsupported("null pointer")
-        self._need_readable(addr, target.sizeof)
-        return self.decode(value.dereference(), depth + 1)
+        if target.sizeof:  # nothing is read otherwise, and the address may be made up
+            self._need_readable(addr, target.sizeof)
+        key = addr, type_name(target)
+        if key in self._following:
+            raise Unsupported("cycle")
+        self._following.add(key)
+        try:
+            return self.decode(value.dereference(), depth + 1)
+        finally:
+            self._following.remove(key)
 
     def _items(self, length, get, depth):
         shown = [self.decode(get(i), depth + 1) for i in range(min(length, self.max_items))]
@@ -268,13 +279,13 @@ class Decoder:
             return self.mem.read(int(ptr), min(length, self.max_bytes)), length, False
         kind, inline, addr, length, cap = layouts.split_str(raw_bytes(value), layout)
         if kind == "inline":
-            return inline, length, False
+            return inline[:self.max_bytes], length, False
         if kind == "heap":
             self._need_block(addr, cap)
         elif length:
             self._need_readable(addr, length)
         shown = self.mem.read(addr, min(length, self.max_bytes))
-        return shown, length, addr == 0 and length == 0
+        return shown, length, kind == "static" and addr == 0 and length == 0
 
     def text(self, value):
         data, length, moved = self.text_bytes(value)
@@ -284,6 +295,14 @@ class Decoder:
         if length > len(data):
             return {"text": text, "len": length, "truncated": True}
         return text
+
+
+def character(number, size):
+    """One byte of ASCII or a code point, whichever fits the size."""
+    number &= (1 << 8 * size) - 1
+    if number > (0x10FFFF if size > 1 else 0x7F) or 0xD800 <= number < 0xE000:
+        raise Unsupported("char holds 0x%x" % number)
+    return chr(number)
 
 
 def utf8(data, cut):

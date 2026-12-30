@@ -354,5 +354,6 @@ def main(request):
         gdb.execute("kill", to_string=True)
 
 
-with open(STOPFRAME_REQUEST) as request_file:  # noqa: F821
-    main(json.load(request_file))
+if __name__ == "__main__":
+    with open(STOPFRAME_REQUEST) as request_file:  # noqa: F821
+        main(json.load(request_file))

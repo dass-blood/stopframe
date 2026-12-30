@@ -35,7 +35,7 @@ stopframe run ./app --no-guard --max-items 64 --max-bytes 1024 --layout 0.0.25
 
 - `run` prints the report to stdout, sends program output to stderr, and terminates the stopped process once the report is written.
 - `--break file:line` (or `src/file.blood:line`) is repeatable and stops on the first hit before that line runs.
-- `--max-bytes` (default 512) clips pointer-backed strings; inline strings up to 23 bytes are kept whole. `--max-items` defaults to 32. All numeric limits must be positive.
+- `--max-bytes` (default 512) clips strings. `--max-items` defaults to 32. All numeric limits must be positive.
 - `--layout VERSION` forces a Blood layout version when the runtime symbol fingerprint is unrecognised.
 
 ## Reading the result
@@ -85,4 +85,4 @@ When `isError` is `false`, `content[0].text` is the JSON report plus `output` (t
 - Linux only (x86_64 and arm64): heap liveness checks read `/proc`. CodeLLDB and LLDB are not supported.
 - Only the stopping thread is shown, up to 64 frames, and decoding stops past depth 8 or at a pointer cycle.
 - Unused arguments and some local views or slices are omitted by Blood's DWARF and cannot be listed.
-- On unrecognised Blood versions, stopframe refuses layout-dependent strings, vectors, buffers, slices and views unless `--layout 0.0.25` is given.
+- On unrecognised Blood versions, stopframe refuses layout-dependent strings, vectors, buffers, slices and views, and omits `index` and `len`, unless `--layout 0.0.25` is given.

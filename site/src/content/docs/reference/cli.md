@@ -20,7 +20,7 @@ Supply an executable file. Use a Blood build with `--dev --symbols` for source l
 | `--json` | Off | Write one indented [JSON report](../json/) instead of text |
 | `--timeout SEC` | None | Interrupt after a positive number of seconds. Fractions allowed. The CLI gives GDB another 20 seconds to respond. |
 | `--max-items N` | 32 | Positive integer limit per sequence |
-| `--max-bytes N` | 512 | Positive integer byte limit per string read from memory. Inline text is returned whole. |
+| `--max-bytes N` | 512 | Positive integer byte limit per string |
 | `--no-guard` | Off | Run without `BLOOD_RT_GUARD`, even if your shell sets it. See [stale values](../../concepts/guard/). |
 | `--layout VERSION` | Detect | Force a layout. The only choice is `0.0.25`. |
 | `-- args...` | Empty | Pass the remaining words to the program, including words starting with a dash |

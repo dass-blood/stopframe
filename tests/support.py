@@ -106,6 +106,15 @@ def unknown_runtime(name):
     return path
 
 
+def compiled(name, source):
+    """A C program with debug info, for what Blood itself does not produce."""
+    path = os.path.join(os.path.dirname(scratch("values")), name)
+    with open(path + ".c", "w") as f:
+        f.write(source)
+    subprocess.run(["cc", "-g", "-O0", path + ".c", "-o", path], check=True)
+    return path
+
+
 def other_stopframe():
     """A directory with an unrelated package of the same name, for PYTHONPATH."""
     path = scratch("other_stopframe")
