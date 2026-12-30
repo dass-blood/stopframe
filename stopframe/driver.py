@@ -344,8 +344,8 @@ def source_line(frame, line):
 def local_values(frame, decoder):
     """Arguments and locals in scope, in source order.
 
-    A name declared again in an inner scope hides the outer one; both are
-    listed and the hidden one is marked.
+    A name declared again hides the earlier one, in the same scope or an outer
+    one. All are listed and the hidden ones are marked.
     """
     out = []
     seen = set()
@@ -353,7 +353,9 @@ def local_values(frame, decoder):
         block = frame.block()
     except RuntimeError:
         return out
+    current = frame.find_sal().line
     while block is not None and not block.is_global and not block.is_static:
+        here = []
         for symbol in block:
             if not (symbol.is_variable or symbol.is_argument):
                 continue
@@ -369,16 +371,35 @@ def local_values(frame, decoder):
                 entry["value"] = decoder.decode(symbol.value(frame))
             except gdb.error as e:
                 entry["value"] = decode.unsupported(str(e), entry["type"])
-            if symbol.name in seen:
-                entry["shadowed"] = True
-            seen.add(symbol.name)
-            out.append(entry)
+            here.append(entry)
+        mark_shadowed(here, seen, current)
+        out += here
         if block.function is not None:
             break
         block = block.superblock
     # Stable, so arguments sharing a line keep their order.
     out.sort(key=lambda e: (e["kind"] != "arg", e["line"]))
     return out
+
+
+def mark_shadowed(entries, seen, current):
+    """Mark the entries of one block whose name means something else at line current.
+
+    seen holds the names declared in the blocks inside this one, and gains
+    the names declared here.
+    """
+    by_name = {}
+    # By line, because GDB does not keep the order of declaration.
+    for entry in sorted(entries, key=lambda e: e["line"]):
+        by_name.setdefault(entry["name"], []).append(entry)
+    for name, same in by_name.items():
+        # A declaration only counts once the program is past its line.
+        live = ([e for e in same if e["line"] < current]
+                or [e for e in same if e["line"] == current] or same)[-1]
+        for entry in same:
+            if name in seen or entry is not live:
+                entry["shadowed"] = True
+    seen.update(by_name)
 
 
 def main(request):

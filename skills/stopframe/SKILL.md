@@ -54,6 +54,7 @@ Check `status`, `exit_code` and `warnings` instead of the exit code:
   - `{"items": [...], "len": N, "truncated": true}` (or `"text"` for `str`): clipped by `--max-items` or `--max-bytes`.
   - `{"items": [], "len": 0, "maybe_moved": true}` (or `"text": ""` for `str`): all-zero storage, which is either empty or moved-from.
   - `{"float": "nan" | "inf" | "-inf"}`: non-finite float.
+- `"shadowed": true` marks a local whose name was declared again, in the same scope or an inner one.
 - `u64` values are emitted as exact JSON integers (use arbitrary-precision parsing if values exceed 2^53).
 
 Decoded: integers, floats, `bool`, `str` (inline, static, heap and borrowed), `Vec<T>`, `[T]`, `[T; N]`, `view str`, structs, tuples and enums whose variants carry no fields.

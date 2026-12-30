@@ -1,0 +1,20 @@
+/// Declares names again, over an argument, in the same scope and in an inner one.
+namespace shadow
+
+pub fn work(n: u64, seed: u64) -> u64 {
+    let start = n + seed
+    let n = n + 100
+    let count: u64 = 1
+    let count = count + n
+    let sum: u64 = 0
+    if count > 0 {
+        let count: u64 = 9
+        sum += count
+    }
+    let late = sum + count
+    late + start
+}
+
+pub fn main() -> u8 {
+    if work(5, 6) > 0 { 0 } else { 1 }
+}

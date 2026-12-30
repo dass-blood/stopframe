@@ -74,6 +74,17 @@ class Values(unittest.TestCase):
         self.assertEqual(got["small"], "hello")
         self.assertEqual(got["edge"], {"text": "12345678", "len": 23, "truncated": True})
 
+    def test_names_declared_again(self):
+        def marks(text):
+            found = stop_at("shadow", text)["frames"][0]["locals"]
+            return [(v["name"], v["value"], v.get("shadowed", False)) for v in found
+                    if v["name"] in ("n", "count")]
+
+        self.assertEqual(marks("let n = n + 100"), [("n", 5, False)])
+        self.assertEqual(marks("sum += count"), [("n", 5, True), ("n", 105, False), ("count", 1, True),
+                                                 ("count", 106, True), ("count", 9, False)])
+        self.assertEqual(marks("let late = sum"), [("n", 5, True), ("n", 105, False), ("count", 1, True),
+                                                   ("count", 106, False)])
 
 
 @needs_gdb

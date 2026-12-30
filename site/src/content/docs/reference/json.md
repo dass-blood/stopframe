@@ -68,7 +68,7 @@ Location from the [overflow example](../../quickstart/)
 | `std` | Boolean, true for function names beginning with `std.` |
 | `locals` | Array on frames with a source file outside `std.`. It can be empty. |
 
-Arguments come first, then locals, in declaration order within each group. Each entry has a `name`, `kind` (`arg` or `local`), `type`, declaration `line` and `value`. Hidden outer names have `shadowed: true`. The driver skips compiler temporaries beginning with `__`.
+Arguments come first, then locals, in declaration order within each group. Each entry has a `name`, `kind` (`arg` or `local`), `type`, declaration `line` and `value`. A name declared again, in the same scope or an inner one, hides the earlier entry, which gets `shadowed: true`. The driver skips compiler temporaries beginning with `__`.
 
 One argument from frame 1
 

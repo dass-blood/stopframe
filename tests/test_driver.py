@@ -43,6 +43,41 @@ class WithoutGdb(unittest.TestCase):
         self.driver = importlib.import_module("stopframe.driver")
 
 
+class Shadowing(WithoutGdb):
+    def locals(self, line, *blocks):
+        """Marks of each name:line, for blocks given from the inside out."""
+        above = SimpleNamespace(is_global=True)
+        for symbols in reversed(blocks):
+            block = mock.MagicMock(is_global=False, is_static=False, function=None, superblock=above)
+            block.__iter__.return_value = [
+                SimpleNamespace(name=name, line=at, is_argument=arg, is_variable=not arg,
+                                type=SimpleNamespace(name="u64"), value=lambda frame: None)
+                for name, at, arg in symbols]
+            above = block
+        frame = mock.MagicMock()
+        frame.block.return_value = above
+        frame.find_sal.return_value.line = line
+        found = self.driver.local_values(frame, mock.MagicMock())
+        return {"%s:%d" % (v["name"], v["line"]): v.get("shadowed", False) for v in found}
+
+    def test_later_declaration_in_the_same_block_wins(self):
+        n, again, third = ("n", 1, True), ("n", 3, False), ("n", 5, False)
+        want = {"n:1": True, "n:3": True, "n:5": False}
+        # GDB hands out the symbols of a block in no particular order.
+        for order in ([n, again, third], [third, again, n], [again, third, n]):
+            self.assertEqual(self.locals(9, order), want)
+
+    def test_declaration_not_reached_yet_hides_nothing(self):
+        block = [("n", 1, True), ("n", 3, False)]
+        for line in (2, 3):
+            self.assertEqual(self.locals(line, block), {"n:1": False, "n:3": True})
+
+    def test_inner_block_still_hides_the_outer_one(self):
+        inner = [("n", 6, False)]
+        outer = [("n", 1, True), ("n", 3, False), ("m", 4, False)]
+        self.assertEqual(self.locals(9, inner, outer), {"n:1": True, "n:3": True, "m:4": False, "n:6": False})
+
+
 class ProgramArguments(WithoutGdb):
     def test_old_gdb_refuses_line_breaks(self):
         self.gdb.selected_inferior.return_value = SimpleNamespace()
